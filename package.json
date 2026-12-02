@@ -1,0 +1,13 @@
+{
+  "name": "cloud-mapper-and-ops-tools",
+  "private": true,
+  "description": "Troubleshoot Azure and AKS with an AI assistant without handing it your names, addresses or identifiers.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "setup": "npm ci --prefix ops-tools --no-fund --no-audit",
+    "test": "npm test --prefix cloud-mapper && npm test --prefix ops-tools"
+  }
+}

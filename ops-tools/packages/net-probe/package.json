@@ -1,0 +1,16 @@
+{
+  "name": "@ops-tools/net-probe",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DNS, TCP, TLS and HTTP reachability checks, as JSON, stopping at the first step that fails.",
+  "type": "module",
+  "bin": {
+    "net-probe": "bin/net-probe.js"
+  },
+  "exports": {
+    ".": "./src/probe.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

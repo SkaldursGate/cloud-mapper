@@ -1,0 +1,89 @@
+{
+  "name": "json-assert",
+  "version": "0.1.0",
+  "summary": "Checks JSON, or the JSON inside an agent's text, against a JSON Schema or a golden file; results name paths and rules, not values.",
+  "bin": "json-assert",
+  "useWhen": [
+    "Between an agent step and the next step, so malformed output stops the run",
+    "Regression checks of a pipeline's output against a known-good result"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/json-assert.js"
+  },
+  "commands": [
+    {
+      "name": "",
+      "summary": "Validate stdin or a file. With --emit, a passing document is printed clean for the next step.",
+      "stdin": "JSON, or text containing JSON with --extract",
+      "flags": [
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        },
+        {
+          "name": "--schema",
+          "type": "path",
+          "description": "JSON Schema (2020-12, or draft-07 when it says so)"
+        },
+        {
+          "name": "--golden",
+          "type": "path",
+          "description": "Expected document"
+        },
+        {
+          "name": "--ignore",
+          "type": "string",
+          "repeatable": true,
+          "description": "JSON Pointer skipped in the golden comparison; * matches one segment"
+        },
+        {
+          "name": "--extract",
+          "type": "boolean",
+          "description": "Find the JSON inside prose or a fenced block"
+        },
+        {
+          "name": "--show-values",
+          "type": "boolean",
+          "description": "Include differing values in golden results"
+        },
+        {
+          "name": "--emit",
+          "type": "boolean",
+          "description": "On success print the document instead of the result"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ ok, checked: [schema|golden], errors: [{ check, path, rule, message }] }, or the document itself with --emit on success"
+      },
+      "exitCodes": {
+        "0": "all checks pass",
+        "1": "other error",
+        "2": "usage",
+        "4": "a check failed or no JSON was found"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": {
+        "byFlag": "--emit",
+        "cases": {
+          "false": "none",
+          "true": "real"
+        }
+      },
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    }
+  ]
+}

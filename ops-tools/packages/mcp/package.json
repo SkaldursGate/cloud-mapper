@@ -1,0 +1,28 @@
+{
+  "name": "@ops-tools/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One stdio MCP server exposing the read-only ops-tools to agents, with file, host and value guards set by whoever starts it.",
+  "type": "module",
+  "bin": {
+    "ops-tools-mcp": "bin/ops-tools-mcp.js"
+  },
+  "ops-tools": {
+    "manifest": false
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "@ops-tools/core": "0.1.0",
+    "@ops-tools/evidence-pack": "0.1.0",
+    "@ops-tools/json-assert": "0.1.0",
+    "@ops-tools/json-shape": "0.1.0",
+    "@ops-tools/kube-slim": "0.1.0",
+    "@ops-tools/log-slice": "0.1.0",
+    "@ops-tools/net-probe": "0.1.0",
+    "@ops-tools/scrub": "0.1.0",
+    "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0"
+  }
+}

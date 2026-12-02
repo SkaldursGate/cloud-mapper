@@ -1,0 +1,51 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/applicationGateways/agw-demo-prod/providers/Microsoft.Resources/changes/08584000000000000001",
+    "at": "2026-11-26T08:40:00Z",
+    "targetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/applicationGateways/agw-demo-prod",
+    "changeType": "Update",
+    "changedBy": "ops.person@demo-bank.example",
+    "clientType": "Azure Portal",
+    "changes": {
+      "properties.backendAddressPools[0].properties.backendAddresses[0].ipAddress": { "previousValue": "10.20.4.10", "newValue": "10.20.4.11", "propertyChangeType": "Update", "changeCategory": "User" },
+      "properties.backendHttpSettingsCollection[0].properties.port": { "previousValue": "8443", "newValue": "8080", "propertyChangeType": "Update", "changeCategory": "User" },
+      "properties.sslCertificates[1].properties.keyVaultSecretId": { "previousValue": "https://kv-customer-demo.vault.azure.net/secrets/partner-cert/1111", "newValue": "https://kv-customer-demo.vault.azure.net/secrets/partner-cert/2222", "propertyChangeType": "Update", "changeCategory": "User" },
+      "properties.requestRoutingRules[0].properties.priority": { "previousValue": "100", "newValue": "110", "propertyChangeType": "Update", "changeCategory": "User" },
+      "tags.cost-owner": { "previousValue": "team-legacy@demo-bank.example", "newValue": "team-idp@demo-bank.example", "propertyChangeType": "Update", "changeCategory": "User" },
+      "identity.userAssignedIdentities./subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-demo-idsrv": { "previousValue": null, "newValue": { "principalId": "66666666-7777-8888-9999-000000000000" }, "propertyChangeType": "Insert", "changeCategory": "User" },
+      "properties.provisioningState": { "previousValue": "Updating", "newValue": "Succeeded", "propertyChangeType": "Update", "changeCategory": "System" }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-prod/providers/Microsoft.Resources/changes/08584000000000000002",
+    "at": "2026-11-26T07:15:00Z",
+    "targetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-prod",
+    "changeType": "Update",
+    "changedBy": "aaaabbbb-0000-1111-2222-333344445555",
+    "clientType": "ARM Template",
+    "changes": {
+      "properties.securityRules[1].properties.access": { "previousValue": "Allow", "newValue": "Deny", "propertyChangeType": "Update", "changeCategory": "User" },
+      "properties.securityRules[1].properties.sourceAddressPrefix": { "previousValue": "AzureLoadBalancer", "newValue": "198.51.100.0/24", "propertyChangeType": "Update", "changeCategory": "User" }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-legacy/providers/Microsoft.Resources/changes/08584000000000000003",
+    "at": "2026-11-26T06:05:00Z",
+    "targetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-legacy",
+    "changeType": "Delete",
+    "changedBy": "Unspecified",
+    "clientType": "Unspecified",
+    "changes": {}
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.KeyVault/vaults/kv-demo-mgmt/providers/Microsoft.Resources/changes/08584000000000000004",
+    "at": "2026-11-24T12:00:00Z",
+    "targetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.KeyVault/vaults/kv-demo-mgmt",
+    "changeType": "Update",
+    "changedBy": "ops.person@demo-bank.example",
+    "clientType": "Azure CLI",
+    "changes": {
+      "properties.publicNetworkAccess": { "previousValue": "Enabled", "newValue": "Disabled", "propertyChangeType": "Update", "changeCategory": "User" }
+    }
+  }
+]

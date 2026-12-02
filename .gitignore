@@ -1,0 +1,9 @@
+node_modules/
+# Env files and scan output hold real identifiers.
+*.local.json
+demo-scan/
+demo-view*.txt
+demo-map.html
+scans/
+envs/
+answer.txt

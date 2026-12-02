@@ -1,0 +1,811 @@
+{
+  "name": "cloud-mapper",
+  "version": "0.1.0",
+  "summary": "Maps an Azure and Kubernetes environment into a resource graph of resources, routes and relations, and tokenizes everything sensitive before a model sees it.",
+  "bin": "cloud-mapper",
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/cloud-mapper.js"
+  },
+  "useWhen": [
+    "Giving a troubleshooting agent the topology of an environment instead of Terraform or hand-written notes",
+    "Asking what changed in an environment in the last hours or days (--since, then changes)",
+    "Producing the dictionary and run key that scrub and the relay's redact node use, so logs and the map share tokens"
+  ],
+  "commands": [
+    {
+      "name": "scan",
+      "summary": "Collect, build the graph and print the planner view; with --since, also recent changes.",
+      "flags": [
+        {
+          "name": "--env",
+          "type": "path",
+          "required": true,
+          "description": "The env file: name, policy, azure.scopes, kubernetes (cluster, context, namespaces, kubeconfig: a path resolved against the env file's folder), externals, annotations, view.entrypoints. Holds real identifiers: local only."
+        },
+        {
+          "name": "--out",
+          "type": "path",
+          "description": "Directory for the files below. Needed by view and changes."
+        },
+        {
+          "name": "--since",
+          "type": "duration",
+          "description": "Read changes from this window, at most 14d (m, h or d): Azure Resource Graph resourcechanges and Kubernetes rollouts.",
+          "pattern": "^\\d+[mhd]$"
+        },
+        {
+          "name": "--view",
+          "type": "string",
+          "enum": [
+            "paths",
+            "all"
+          ],
+          "default": "paths",
+          "description": "paths: request paths, their dependencies and one hop. all: the whole graph."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "Who tokenizes stdout: this tool, or (relay, real values) the relay's redact node."
+        },
+        {
+          "name": "--fixture",
+          "type": "path",
+          "description": "Resource Graph rows from a file; nothing live is read."
+        },
+        {
+          "name": "--k8s-fixture",
+          "type": "path",
+          "description": "A kubectl get -o json List from a file; nothing live is read."
+        },
+        {
+          "name": "--changes-fixture",
+          "type": "path",
+          "description": "resourcechanges rows from a file; nothing live is read."
+        },
+        {
+          "name": "--now",
+          "type": "date-time",
+          "description": "ISO time: end of the change window, for replays of fixtures."
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "The planner view: nodes, edges, unmatched references, recent changes. Byte-stable for the same scan."
+      },
+      "files": [
+        {
+          "path": "<out>/graph.local.json",
+          "mode": "write",
+          "values": "local-only",
+          "description": "The full graph with real values, for view, changes and a map viewer."
+        },
+        {
+          "path": "<out>/dictionary.json",
+          "mode": "write",
+          "values": "local-only",
+          "description": "value -> label, longest first: the redact node's and scrub's dictionary."
+        },
+        {
+          "path": "<out>/mapping.json",
+          "mode": "write",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "token -> real value, to restore model output."
+        },
+        {
+          "path": "<out>/token.json",
+          "mode": "write",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The run key and run id, so later commands and scrub reuse the same tokens."
+        },
+        {
+          "path": "<env>",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The env file: real identifiers (subscriptions, resource groups, cluster, context, namespaces, hosts) and the kubeconfig path."
+        },
+        {
+          "path": "<env file's kubernetes.kubeconfig>",
+          "mode": "read",
+          "values": "local-only",
+          "namedIn": "--env",
+          "description": "The cluster connection for kubectl. Holds the API server address even when it holds no secret. With CLOUD_MAPPER_KUBE_TOKEN set, a private temporary copy carrying the token is made and removed when the scan ends."
+        }
+      ],
+      "env": [
+        {
+          "name": "AZURE_TENANT_ID",
+          "description": "Service principal sign-in, with AZURE_CLIENT_ID and one of AZURE_CLIENT_SECRET, AZURE_CLIENT_CERTIFICATE_PATH or AZURE_FEDERATED_TOKEN_FILE (Azure Identity's names and order). Without them, the Azure CLI's current login is used."
+        },
+        {
+          "name": "AZURE_CLIENT_ID",
+          "description": "See AZURE_TENANT_ID."
+        },
+        {
+          "name": "AZURE_CLIENT_SECRET",
+          "secret": true,
+          "description": "Client secret sign-in. A certificate is preferred: nothing secret crosses the network."
+        },
+        {
+          "name": "AZURE_CLIENT_CERTIFICATE_PATH",
+          "description": "A PEM file with the certificate and its RSA private key: the tool signs a ten-minute client assertion with it. PKCS#12 (.pfx) is not read; convert with openssl pkcs12 -nodes."
+        },
+        {
+          "name": "AZURE_CLIENT_CERTIFICATE_PASSWORD",
+          "secret": true,
+          "description": "The passphrase of an encrypted private key in AZURE_CLIENT_CERTIFICATE_PATH."
+        },
+        {
+          "name": "AZURE_FEDERATED_TOKEN_FILE",
+          "description": "AKS workload identity: the projected service account token, used as the client assertion. Set by the workload identity webhook."
+        },
+        {
+          "name": "KUBECONFIG",
+          "description": "Read by kubectl when the env file has no kubernetes.kubeconfig; the env file's kubernetes.context picks the context."
+        },
+        {
+          "name": "CLOUD_MAPPER_KUBE_TOKEN",
+          "secret": true,
+          "description": "A bearer token for kubectl, such as a read-only ServiceAccount's. It replaces the kubeconfig's user through a private temporary copy of the kubeconfig (mode 0600, removed when the scan ends), never kubectl's command line."
+        },
+        {
+          "name": "CANVAS_RUN_ID",
+          "description": "Optional. Part of the token hash in self mode, as in the relay's keyed placeholders."
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input, or a failed Azure or kubectl call; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [
+        "login.microsoftonline.com (sign-in: the service principal token request, or the Azure CLI's own when no service principal is set)",
+        "management.azure.com (Resource Graph, POST queries only)",
+        "the Kubernetes API server of the configured context, through kubectl get"
+      ],
+      "values": {
+        "byFlag": "--tokenize",
+        "cases": {
+          "self": "tokenized",
+          "relay": "real"
+        }
+      },
+      "redactWith": "<out>/dictionary.json",
+      "offline": "--fixture, --k8s-fixture and --changes-fixture read files instead of Azure and Kubernetes.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "read-only"
+    },
+    {
+      "name": "view",
+      "summary": "Re-render a saved scan, adding what EXPAND lines in a planner answer ask for. The base view stays byte-identical across attempts; additions come after it.",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "A scan's --out directory."
+        },
+        {
+          "name": "--requests",
+          "type": "path",
+          "description": "Text (or - for stdin) holding lines like EXPAND node=<key> depth=<1-3>; other lines are ignored."
+        },
+        {
+          "name": "--view",
+          "type": "string",
+          "enum": [
+            "paths",
+            "all"
+          ],
+          "default": "paths",
+          "description": "As for scan."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "As for scan; self needs the scan's token.json."
+        }
+      ],
+      "stdin": "With --requests -: the planner's answer",
+      "stdout": {
+        "format": "text",
+        "description": "The planner view, then an Expansion section."
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The scan's graph.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The scan's run key.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/mapping.json",
+          "mode": "read-write",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "Updated with tokens new to this output.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/dictionary.json",
+          "mode": "none",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The dictionary the scan wrote: what a redact step uses on this command's relay-mode output."
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": {
+        "byFlag": "--tokenize",
+        "cases": {
+          "self": "tokenized",
+          "relay": "real"
+        }
+      },
+      "redactWith": "<from>/dictionary.json",
+      "offline": "Always offline: reads a saved scan.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "Reads what a scan saved with --out: the graph and, in self mode, the run key and mapping."
+        }
+      ]
+    },
+    {
+      "name": "changes",
+      "summary": "Print a saved scan's recent changes as a JSON timeline.",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "A scan's --out directory, scanned with --since."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "As for scan; self needs the scan's token.json."
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ environment, since, changes: [{ at, atBound?, node, target?, source, changeType, actor?, client?, fields: [{ path, before?, after? } | { path, changed: true }] }] }"
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The scan's graph and changes.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The scan's run key.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/mapping.json",
+          "mode": "read-write",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "Updated with tokens new to this output.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/dictionary.json",
+          "mode": "none",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The dictionary the scan wrote: what a redact step uses on this command's relay-mode output."
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": {
+        "byFlag": "--tokenize",
+        "cases": {
+          "self": "tokenized",
+          "relay": "real"
+        }
+      },
+      "redactWith": "<from>/dictionary.json",
+      "offline": "Always offline: reads a saved scan.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "Reads what a scan saved with --out: the graph and, in self mode, the run key and mapping."
+        }
+      ]
+    },
+    {
+      "name": "mark",
+      "summary": "Record an agent's findings: MARK lines naming a node or edge with a state (broken, suspect, ok, checked) and an optional reason. The map shows them apart from what the scan itself saw.",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "A scan's --out directory."
+        },
+        {
+          "name": "--requests",
+          "type": "path",
+          "required": true,
+          "description": "Text (or - for stdin) holding lines like MARK node=<key> state=broken reason=\"...\" or MARK edge=<from>-><to> state=suspect; other lines are ignored. In self mode tokens are restored from <from>/mapping.json."
+        },
+        {
+          "name": "--step",
+          "type": "string",
+          "description": "A label written into each mark, e.g. \"analyst 2\": up to 40 letters, digits, spaces and . : # - _."
+        },
+        {
+          "name": "--now",
+          "type": "date-time",
+          "description": "ISO time to record on the marks instead of the clock, for replays."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "self: the lines hold this tool's tokens; relay: the relay has already restored them."
+        }
+      ],
+      "stdin": "With --requests -: the agent's answer",
+      "stdout": {
+        "format": "text",
+        "description": "Counts only: marks recorded, lines that matched nothing, malformed lines. Never what a line said."
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The scan's graph.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The scan's run key, so the map uses the planner's tokens.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/mapping.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "token -> value, to read the agent's tokens.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/marks.jsonl",
+          "mode": "read-write",
+          "values": "local-only",
+          "description": "Appended: one mark per line with real node ids and the reason with tokens restored."
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": "none",
+      "offline": "Always offline: reads a saved scan.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "Reads what a scan saved with --out: the graph and, in self mode, the run key and mapping."
+        }
+      ]
+    },
+    {
+      "name": "render",
+      "summary": "Draw the map with every recorded mark: a self-contained viewer page (no network, no libraries), the render document as JSON, or a Mermaid flowchart of the request paths.",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "A scan's --out directory."
+        },
+        {
+          "name": "--against",
+          "type": "path",
+          "description": "An earlier scan's --out directory of the same environment: the map marks what is new or changed since, and lists what was removed."
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "html",
+            "json",
+            "mermaid"
+          ],
+          "default": "html",
+          "description": "html: the viewer page with the map inside, to open or attach. json: the render document (cloud-mapper-render/1). mermaid: a flowchart of the nodes on request paths, for a ticket."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "As for scan: self prints tokens (safe to share), relay prints real values for this machine or a redact step."
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "Per --format: an HTML page, a JSON document or Mermaid text. Facts the scan saw and the agent's findings are separate layers.",
+        "contentType": {
+          "byFlag": "--format",
+          "cases": {
+            "html": "text/html",
+            "json": "application/vnd.cloud-mapper.render+json",
+            "mermaid": "text/vnd.mermaid"
+          }
+        }
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The scan's graph.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The scan's run key, so the map uses the planner's tokens.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/marks.jsonl",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The recorded marks, when there are any."
+        },
+        {
+          "path": "<from>/dictionary.json",
+          "mode": "read-write",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The dictionary the scan wrote: what a redact step uses on relay-mode output. With --against, names only the earlier scan had are added to it; it only grows."
+        },
+        {
+          "path": "<against>/graph.local.json",
+          "mode": "read",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The earlier scan's graph.",
+          "when": "--against"
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": {
+        "byFlag": "--tokenize",
+        "cases": {
+          "self": "tokenized",
+          "relay": "real"
+        }
+      },
+      "redactWith": "<from>/dictionary.json",
+      "offline": "Always offline: reads a saved scan.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "Reads what a scan saved with --out: the graph and, in self mode, the run key and mapping."
+        },
+        {
+          "command": "scan",
+          "through": "--against",
+          "description": "An earlier scan of the same environment, to compare with."
+        }
+      ]
+    },
+    {
+      "name": "watch",
+      "summary": "Serve the viewer on 127.0.0.1 and update it as marks are recorded, so the person following a troubleshooting run sees where it breaks. Runs until stopped.",
+      "lifetime": "until-stopped",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "A scan's --out directory."
+        },
+        {
+          "name": "--against",
+          "type": "path",
+          "description": "An earlier scan's --out directory of the same environment: the map marks what is new or changed since, and lists what was removed."
+        },
+        {
+          "name": "--port",
+          "type": "integer",
+          "default": 0,
+          "description": "Port on 127.0.0.1; 0 picks a free one."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "What the page shows: self, tokens; relay, real values (to this machine only, never sent on)."
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "The URL to open, with its access token. Requests without the token, or with another Host header, are refused."
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "values": "local-only",
+          "description": "The scan's graph.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The scan's run key, so the map uses the planner's tokens.",
+          "from": "scan"
+        },
+        {
+          "path": "<from>/marks.jsonl",
+          "mode": "read",
+          "values": "local-only",
+          "description": "Watched; each change updates open pages."
+        },
+        {
+          "path": "<against>/graph.local.json",
+          "mode": "read",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The earlier scan's graph.",
+          "when": "--against"
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input, or the port could not be opened; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "none",
+      "offline": "Always offline: reads a saved scan and listens on 127.0.0.1 only. The page it serves carries tokens or, with --tokenize relay, real values.",
+      "stderr": {
+        "values": "none",
+        "description": "The port it serves on and whether it shows tokens or real values; never a value, never the access token."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "Reads what a scan saved with --out: the graph and, in self mode, the run key and mapping."
+        },
+        {
+          "command": "scan",
+          "through": "--against",
+          "description": "An earlier scan of the same environment, to compare with."
+        }
+      ]
+    },
+    {
+      "name": "diff",
+      "summary": "Compare two snapshots (saved scans) of one environment: nodes and edges added or removed, configuration changes, and health or count changes apart. Covers what Azure's 14-day change log does not: Kubernetes objects, deleted resources, any two moments.",
+      "flags": [
+        {
+          "name": "--from",
+          "type": "path",
+          "required": true,
+          "description": "The newer scan's --out directory; its run key tokenizes the output, so tokens match its view."
+        },
+        {
+          "name": "--against",
+          "type": "path",
+          "description": "The earlier scan's --out directory, of the same environment.",
+          "required": true
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "default": "text",
+          "description": "text: sections for a planner or a person. json: the same as a document."
+        },
+        {
+          "name": "--tokenize",
+          "type": "string",
+          "enum": [
+            "self",
+            "relay"
+          ],
+          "default": "self",
+          "description": "As for scan; self needs the newer scan's token.json."
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "Per --format. Values a policy drops say only (hidden); names that exist only in the earlier scan are tokenized too."
+      },
+      "files": [
+        {
+          "path": "<from>/graph.local.json",
+          "mode": "read",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The newer scan's graph."
+        },
+        {
+          "path": "<from>/token.json",
+          "mode": "read",
+          "from": "scan",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "The newer scan's run key."
+        },
+        {
+          "path": "<from>/mapping.json",
+          "mode": "read-write",
+          "from": "scan",
+          "values": "local-only",
+          "when": "--tokenize self",
+          "description": "Updated with tokens new to this output (names only the earlier scan had)."
+        },
+        {
+          "path": "<against>/graph.local.json",
+          "mode": "read",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The earlier scan's graph."
+        },
+        {
+          "path": "<from>/dictionary.json",
+          "mode": "read-write",
+          "from": "scan",
+          "values": "local-only",
+          "description": "The newer scan's dictionary; names only the earlier scan had (a removed resource) are added to it, so a redact step on relay-mode output hides them too. It only grows."
+        }
+      ],
+      "exitCodes": {
+        "0": "done",
+        "1": "unreadable input, or scans of different environments; the message carries no values",
+        "2": "usage, including a flag the command does not take",
+        "3": "refused: the leak guard found an untokenized value; nothing was printed"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": {
+        "byFlag": "--tokenize",
+        "cases": {
+          "self": "tokenized",
+          "relay": "real"
+        }
+      },
+      "redactWith": "<from>/dictionary.json",
+      "offline": "Always offline: reads two saved scans.",
+      "stderr": {
+        "values": "none",
+        "description": "Counts and warnings: never a value."
+      },
+      "remoteEffects": "none",
+      "requires": [
+        {
+          "command": "scan",
+          "through": "--from",
+          "description": "The newer scan."
+        },
+        {
+          "command": "scan",
+          "through": "--against",
+          "description": "An earlier scan of the same environment, to compare with."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1002 @@
+{
+  "schema": "schemas/tool.schema.json",
+  "tools": [
+    {
+      "name": "evidence-pack",
+      "version": "0.1.0",
+      "summary": "Bundles files into a tar.gz with a manifest of SHA-256 hashes, and verifies such a bundle.",
+      "bin": "evidence-pack",
+      "useWhen": [
+        "Handing an incident's map, logs, report and agent outputs to a person in one file",
+        "Keeping what a run saw, so it can be checked or replayed later"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/evidence-pack.js"
+      },
+      "commands": [
+        {
+          "name": "create",
+          "summary": "Pack files and directories (walked) under --root, with manifest.json first.",
+          "positionals": "Files or directories, relative to --root",
+          "flags": [
+            {
+              "name": "--out",
+              "type": "path",
+              "required": true,
+              "description": "Archive to write (.tar.gz)"
+            },
+            {
+              "name": "--root",
+              "type": "path",
+              "description": "Base directory (default: current directory); paths outside it are refused"
+            },
+            {
+              "name": "--note",
+              "type": "string",
+              "description": "Free text stored in the manifest"
+            },
+            {
+              "name": "--force",
+              "type": "boolean",
+              "description": "Overwrite an existing --out"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ out, files, bytes, archiveBytes, archiveSha256 }"
+          },
+          "files": [
+            {
+              "path": "<out>",
+              "mode": "write",
+              "values": "real",
+              "description": "The archive: the files as they are"
+            }
+          ],
+          "exitCodes": {
+            "0": "ok",
+            "1": "a path is missing, a link, outside --root, or --out exists",
+            "2": "usage"
+          },
+          "sideEffects": "writes-local-files",
+          "network": [],
+          "values": "real",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        },
+        {
+          "name": "verify",
+          "summary": "Check every file in an archive against its manifest.",
+          "positionals": "One archive",
+          "flags": [
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ ok, createdAt, note?, files, problems: [{ path, problem }], archiveSha256 }"
+          },
+          "exitCodes": {
+            "0": "intact",
+            "1": "could not read the file",
+            "2": "usage",
+            "4": "something differs"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "none",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        }
+      ]
+    },
+    {
+      "name": "json-assert",
+      "version": "0.1.0",
+      "summary": "Checks JSON, or the JSON inside an agent's text, against a JSON Schema or a golden file; results name paths and rules, not values.",
+      "bin": "json-assert",
+      "useWhen": [
+        "Between an agent step and the next step, so malformed output stops the run",
+        "Regression checks of a pipeline's output against a known-good result"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/json-assert.js"
+      },
+      "commands": [
+        {
+          "name": "",
+          "summary": "Validate stdin or a file. With --emit, a passing document is printed clean for the next step.",
+          "stdin": "JSON, or text containing JSON with --extract",
+          "flags": [
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            },
+            {
+              "name": "--schema",
+              "type": "path",
+              "description": "JSON Schema (2020-12, or draft-07 when it says so)"
+            },
+            {
+              "name": "--golden",
+              "type": "path",
+              "description": "Expected document"
+            },
+            {
+              "name": "--ignore",
+              "type": "string",
+              "repeatable": true,
+              "description": "JSON Pointer skipped in the golden comparison; * matches one segment"
+            },
+            {
+              "name": "--extract",
+              "type": "boolean",
+              "description": "Find the JSON inside prose or a fenced block"
+            },
+            {
+              "name": "--show-values",
+              "type": "boolean",
+              "description": "Include differing values in golden results"
+            },
+            {
+              "name": "--emit",
+              "type": "boolean",
+              "description": "On success print the document instead of the result"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ ok, checked: [schema|golden], errors: [{ check, path, rule, message }] }, or the document itself with --emit on success"
+          },
+          "exitCodes": {
+            "0": "all checks pass",
+            "1": "other error",
+            "2": "usage",
+            "4": "a check failed or no JSON was found"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": {
+            "byFlag": "--emit",
+            "cases": {
+              "false": "none",
+              "true": "real"
+            }
+          },
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        }
+      ]
+    },
+    {
+      "name": "json-shape",
+      "version": "0.1.0",
+      "summary": "Describes a large JSON document by its paths, types, presence, value ranges, enums and a few samples, instead of the whole thing.",
+      "bin": "json-shape",
+      "useWhen": [
+        "An API or tool returned more JSON than belongs in a prompt",
+        "An agent needs to know what fields exist before asking for specific rows"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/json-shape.js"
+      },
+      "commands": [
+        {
+          "name": "",
+          "summary": "Summarize the JSON on stdin or in a file.",
+          "stdin": "Any JSON document",
+          "flags": [
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            },
+            {
+              "name": "--format",
+              "type": "string",
+              "enum": [
+                "json",
+                "text"
+              ],
+              "default": "json",
+              "description": "text is one line per path"
+            },
+            {
+              "name": "--max-distinct",
+              "type": "integer",
+              "default": 5,
+              "description": "List all values when a path has at most this many"
+            },
+            {
+              "name": "--examples",
+              "type": "integer",
+              "default": 3,
+              "description": "Example values for other string paths"
+            },
+            {
+              "name": "--samples",
+              "type": "integer",
+              "default": 2,
+              "description": "Sample records from the largest array"
+            },
+            {
+              "name": "--max-keys",
+              "type": "integer",
+              "default": 50,
+              "description": "Objects with more keys are treated as maps"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ summary: { bytes, paths, records? }, fields: [{ path, types, present?, length?, range?, values?, distinct?, examples?, stringLength? }], samples? }"
+          },
+          "exitCodes": {
+            "0": "ok",
+            "1": "input is not JSON or other error",
+            "2": "usage"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "real",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        }
+      ]
+    },
+    {
+      "name": "kube-slim",
+      "version": "0.1.0",
+      "summary": "Strips Kubernetes bookkeeping, API defaults and healthy conditions from kubectl JSON and prints compact YAML.",
+      "bin": "kube-slim",
+      "useWhen": [
+        "Before giving kubectl get -o json output to an agent",
+        "Summarizing events: grouped by object and reason with counts"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/kube-slim.js"
+      },
+      "commands": [
+        {
+          "name": "",
+          "summary": "Slim one object, a List or an array. Secret values become their byte length. Events are grouped.",
+          "stdin": "kubectl get <what> -o json output",
+          "flags": [
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            },
+            {
+              "name": "--format",
+              "type": "string",
+              "enum": [
+                "yaml",
+                "json"
+              ],
+              "default": "yaml",
+              "description": "yaml costs fewer tokens"
+            },
+            {
+              "name": "--raw-status",
+              "type": "boolean",
+              "description": "Keep status unchanged"
+            },
+            {
+              "name": "--max-string",
+              "type": "integer",
+              "default": 2000,
+              "description": "Cut longer strings"
+            },
+            {
+              "name": "--stats",
+              "type": "boolean",
+              "description": "Bytes before and after, to stderr"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent JSON output"
+            }
+          ],
+          "stdout": {
+            "format": "yaml",
+            "description": "The object, or { items: [...], events: [{ object, type, reason, count, last, message }] }"
+          },
+          "exitCodes": {
+            "0": "ok",
+            "1": "input is not JSON or other error",
+            "2": "usage"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "real",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        }
+      ]
+    },
+    {
+      "name": "log-slice",
+      "version": "0.1.0",
+      "summary": "Groups log records into templates with counts, locally or by having Log Analytics run KQL reduce, so an agent reads patterns instead of raw lines.",
+      "bin": "log-slice",
+      "useWhen": [
+        "Handing logs from an incident window to an agent",
+        "Finding which errors are new compared with an earlier window (--baseline)",
+        "Any log volume too large to paste into a prompt"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/log-slice.js"
+      },
+      "commands": [
+        {
+          "name": "group",
+          "summary": "Group log text: variable parts masked, similar shapes merged, stack traces folded to own-code frames, errors first.",
+          "stdin": "Log text: plain lines or JSON lines with a message field",
+          "flags": [
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            },
+            {
+              "name": "--examples",
+              "type": "integer",
+              "default": 2,
+              "description": "Example records per group"
+            },
+            {
+              "name": "--top",
+              "type": "integer",
+              "default": 50,
+              "description": "Groups to print; the rest are counted"
+            },
+            {
+              "name": "--similarity",
+              "type": "string",
+              "default": "0.75",
+              "description": "0-1: how alike two shapes must be to merge"
+            },
+            {
+              "name": "--frames",
+              "type": "integer",
+              "default": 5,
+              "description": "Own-code stack frames kept per trace"
+            },
+            {
+              "name": "--baseline",
+              "type": "path",
+              "description": "An earlier group JSON output; groups not in it are marked new"
+            },
+            {
+              "name": "--format",
+              "type": "string",
+              "enum": [
+                "json",
+                "text"
+              ],
+              "default": "json",
+              "description": "text is one line per group, the fewest tokens"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ summary: { records, groups, byLevel, newGroups?, notShown? }, groups: [{ template, level, count, first, last, new?, examples: [{ line, trace? }] }] }, or text with --format text"
+          },
+          "exitCodes": {
+            "0": "ok",
+            "1": "other error",
+            "2": "usage"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "real",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        },
+        {
+          "name": "query",
+          "summary": "Run the caller's KQL in Log Analytics with reduce appended, so only the top patterns and their counts come back.",
+          "flags": [
+            {
+              "name": "--workspace",
+              "type": "string",
+              "required": true,
+              "description": "Log Analytics workspace (customer) ID"
+            },
+            {
+              "name": "--query",
+              "type": "string",
+              "description": "KQL selecting the rows, e.g. ContainerLogV2 | where PodNamespace == \"web\""
+            },
+            {
+              "name": "--query-file",
+              "type": "path",
+              "description": "The same, from a file"
+            },
+            {
+              "name": "--column",
+              "type": "string",
+              "default": "Message",
+              "description": "Text column (ContainerLogV2: LogMessage)"
+            },
+            {
+              "name": "--since",
+              "type": "duration",
+              "default": "1h",
+              "description": "Time window"
+            },
+            {
+              "name": "--threshold",
+              "type": "string",
+              "default": "0.1",
+              "description": "reduce similarity threshold, 0-1"
+            },
+            {
+              "name": "--top",
+              "type": "integer",
+              "default": 50,
+              "description": "Patterns to return"
+            },
+            {
+              "name": "--fixture",
+              "type": "path",
+              "description": "Saved query API response to use instead of Azure"
+            },
+            {
+              "name": "--format",
+              "type": "string",
+              "enum": [
+                "json",
+                "text"
+              ],
+              "default": "json",
+              "description": "Output format"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ summary: { recordsShown, groups, source }, groups: [{ template, count, examples: [{ line }] }] }"
+          },
+          "env": [
+            {
+              "name": "AZURE_TENANT_ID",
+              "description": "With the next two: client-credentials sign-in; otherwise the Azure CLI login is used"
+            },
+            {
+              "name": "AZURE_CLIENT_ID",
+              "description": "Service principal client ID"
+            },
+            {
+              "name": "AZURE_CLIENT_SECRET",
+              "secret": true,
+              "description": "Service principal secret"
+            }
+          ],
+          "exitCodes": {
+            "0": "ok",
+            "1": "query or sign-in failed (HTTP status and API error code only)",
+            "2": "usage"
+          },
+          "sideEffects": "none",
+          "network": [
+            "login.microsoftonline.com",
+            "api.loganalytics.io"
+          ],
+          "values": "real",
+          "offline": "--fixture <saved response.json>",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "read-only"
+        }
+      ]
+    },
+    {
+      "name": "net-probe",
+      "version": "0.1.0",
+      "summary": "Checks DNS, TCP, TLS and HTTP reachability of targets in order and reports the first step that fails.",
+      "bin": "net-probe",
+      "useWhen": [
+        "Confirming or ruling out a networking hypothesis (private DNS, blocked port, certificate problem, wrong backend status)",
+        "Checking certificate expiry and trust for a list of endpoints",
+        "A smoke check after a deployment"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/net-probe.js"
+      },
+      "commands": [
+        {
+          "name": "",
+          "summary": "Probe each target: dns:// stops after DNS, tcp:// after connect, tls:// after the handshake, http(s):// sends one HEAD or GET and reads no body.",
+          "positionals": "Targets: https://host[:port][/path], http://..., tls://host:port, tcp://host:port or dns://host",
+          "flags": [
+            {
+              "name": "--targets",
+              "type": "path",
+              "description": "JSON array of target strings, added to the positional ones"
+            },
+            {
+              "name": "--resolve",
+              "type": "string",
+              "repeatable": true,
+              "description": "host=ip or host:port=ip: connect to ip instead of resolving host"
+            },
+            {
+              "name": "--dns-server",
+              "type": "string",
+              "description": "IP of a DNS server to ask instead of the system resolver"
+            },
+            {
+              "name": "--sni",
+              "type": "string",
+              "description": "TLS server name to send"
+            },
+            {
+              "name": "--ca",
+              "type": "path",
+              "repeatable": true,
+              "description": "Extra trusted CA certificates (PEM)"
+            },
+            {
+              "name": "--method",
+              "type": "string",
+              "enum": [
+                "HEAD",
+                "GET"
+              ],
+              "default": "HEAD",
+              "description": "HTTP method"
+            },
+            {
+              "name": "--expect-status",
+              "type": "string",
+              "description": "Comma-separated HTTP statuses that count as ok (default: below 400)"
+            },
+            {
+              "name": "--timeout",
+              "type": "duration",
+              "default": "5s",
+              "description": "Per step"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ summary: { total, ok, failed }, targets: [{ target, ok, failedAt?, host, port, checks: { dns: { addresses: [{ address, scope }] }, tcp, tls: { trusted, nameMatches, chain: [{ subject, issuer, sans, validTo, daysLeft }] }, http: { status, headers } } }] }. A failed step carries an error code; later steps say skipped."
+          },
+          "exitCodes": {
+            "0": "every target ok",
+            "1": "other error",
+            "2": "usage",
+            "4": "at least one target failed"
+          },
+          "sideEffects": "none",
+          "network": [
+            "the given targets",
+            "the DNS server, if --dns-server"
+          ],
+          "values": "real",
+          "offline": "None; tests use local servers. Only the given targets are contacted, so the caller bounds what it reaches.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "read-only"
+        }
+      ]
+    },
+    {
+      "name": "page-watch",
+      "version": "0.1.0",
+      "summary": "Fetches pages, extracts their main text and reports only the lines that changed since the last run.",
+      "bin": "page-watch",
+      "useWhen": [
+        "Scheduled checks of vendor pages: deprecations, pricing, release notes",
+        "Any pipeline that should act only when a page changed (--fail-on-change)"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/page-watch.js"
+      },
+      "commands": [
+        {
+          "name": "",
+          "summary": "Compare each page with the text kept in --state; the first run records a baseline.",
+          "flags": [
+            {
+              "name": "--url",
+              "type": "url",
+              "required": true,
+              "repeatable": true,
+              "description": "Page to watch"
+            },
+            {
+              "name": "--state",
+              "type": "path",
+              "required": true,
+              "description": "Directory holding the last seen text per page"
+            },
+            {
+              "name": "--fixture",
+              "type": "path",
+              "description": "HTML file to use instead of fetching (one --url)"
+            },
+            {
+              "name": "--keep-boilerplate",
+              "type": "boolean",
+              "description": "Keep nav, header, footer and aside text"
+            },
+            {
+              "name": "--context",
+              "type": "integer",
+              "default": 1,
+              "description": "Unchanged lines before each change"
+            },
+            {
+              "name": "--timeout",
+              "type": "duration",
+              "default": "20s",
+              "description": "Per page"
+            },
+            {
+              "name": "--max-bytes",
+              "type": "integer",
+              "default": 5000000,
+              "description": "Refuse larger pages"
+            },
+            {
+              "name": "--dry-run",
+              "type": "boolean",
+              "description": "Compare without updating the state"
+            },
+            {
+              "name": "--fail-on-change",
+              "type": "boolean",
+              "description": "Exit 4 when any page changed"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Indent the JSON"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ changed, pages: [{ url, checkedAt, baseline?, changed, since?, added?, removed?, hunks?: [{ context, removed, added }], error? }] }"
+          },
+          "files": [
+            {
+              "path": "<state>/<hash of url>.json",
+              "mode": "read-write",
+              "values": "real",
+              "description": "Last seen text and hash per page"
+            }
+          ],
+          "exitCodes": {
+            "0": "ok",
+            "1": "a page could not be fetched",
+            "2": "usage",
+            "4": "changed, with --fail-on-change"
+          },
+          "sideEffects": "writes-local-files",
+          "network": [
+            "the given URLs"
+          ],
+          "values": "real",
+          "offline": "--fixture <page.html>",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "read-only"
+        }
+      ]
+    },
+    {
+      "name": "scrub",
+      "version": "0.1.0",
+      "summary": "Tokenizes text with a run key and dictionary in the canvas relay's keyed placeholder format, refuses output with a value left over, and restores tokens locally.",
+      "bin": "scrub",
+      "useWhen": [
+        "Before any real-value output (logs, kubectl, probe results) reaches a model outside the relay's redact node",
+        "Giving logs the same tokens as a cloud-mapper map (use the scan's dictionary.json and token.json)",
+        "Putting real values back into a model's answer, locally"
+      ],
+      "runtime": {
+        "node": ">=22",
+        "entry": "bin/scrub.js"
+      },
+      "commands": [
+        {
+          "name": "tokenize",
+          "summary": "The default command. Replace every dictionary value with its keyed token; with --detect also emails, JWTs, GUIDs, IP addresses, IBANs, card and phone numbers and host names found by shape. Refuse (exit 3, empty stdout) if a dictionary value or a GUID-, IPv4- or email-shaped string is left.",
+          "stdin": "Text to tokenize",
+          "flags": [
+            {
+              "name": "--token",
+              "type": "path",
+              "required": true,
+              "description": "token.json: run key and run id (a scan's, or one from new-token)"
+            },
+            {
+              "name": "--dictionary",
+              "type": "path",
+              "description": "dictionary.json: value -> label (a scan's)"
+            },
+            {
+              "name": "--detect",
+              "type": "boolean",
+              "description": "Also tokenize values found by shape; use it for text nobody wrote a dictionary for"
+            },
+            {
+              "name": "--allow-patterns",
+              "type": "path",
+              "description": "With --detect: one regex per line for detected values to leave readable"
+            },
+            {
+              "name": "--mapping",
+              "type": "path",
+              "description": "Add token -> value pairs to this file (mode 0600)"
+            },
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            },
+            {
+              "name": "--pretty",
+              "type": "boolean",
+              "description": "Unused by this command"
+            }
+          ],
+          "stdout": {
+            "format": "text",
+            "description": "The tokenized text"
+          },
+          "files": [
+            {
+              "path": "<token>",
+              "mode": "read",
+              "values": "local-only",
+              "description": "Run key and run id"
+            },
+            {
+              "path": "<dictionary>",
+              "mode": "read",
+              "values": "local-only",
+              "description": "value -> label"
+            },
+            {
+              "path": "<mapping>",
+              "mode": "read-write",
+              "values": "local-only",
+              "description": "token -> real value, written mode 0600"
+            },
+            {
+              "path": "<allow-patterns>",
+              "mode": "read",
+              "values": "none",
+              "description": "Regexes, one per line"
+            }
+          ],
+          "exitCodes": {
+            "0": "ok",
+            "1": "a file could not be read",
+            "2": "usage",
+            "3": "refused: something would leak"
+          },
+          "sideEffects": "writes-local-files",
+          "network": [],
+          "values": "tokenized",
+          "offline": "Always offline.",
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        },
+        {
+          "name": "restore",
+          "summary": "Put real values back into text carrying tokens, from a mapping file. Unknown tokens are left and counted on stderr.",
+          "stdin": "Text with tokens",
+          "flags": [
+            {
+              "name": "--mapping",
+              "type": "path",
+              "required": true,
+              "description": "mapping.json: token -> value"
+            },
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            }
+          ],
+          "stdout": {
+            "format": "text",
+            "description": "The text with real values"
+          },
+          "exitCodes": {
+            "0": "ok",
+            "1": "the mapping could not be read",
+            "2": "usage"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "real",
+          "offline": "Always offline.",
+          "files": [
+            {
+              "path": "<mapping>",
+              "mode": "read",
+              "values": "local-only",
+              "description": "token -> real value"
+            }
+          ],
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        },
+        {
+          "name": "check",
+          "summary": "The leak check alone.",
+          "stdin": "Text about to leave",
+          "flags": [
+            {
+              "name": "--dictionary",
+              "type": "path",
+              "description": "dictionary.json"
+            },
+            {
+              "name": "--input",
+              "type": "path",
+              "description": "Read this file instead of stdin"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ ok, leakedLabels: [label], patterns: { guid|ipv4|email: count } }"
+          },
+          "exitCodes": {
+            "0": "clean",
+            "1": "a file could not be read",
+            "2": "usage",
+            "3": "something would leak"
+          },
+          "sideEffects": "none",
+          "network": [],
+          "values": "none",
+          "offline": "Always offline.",
+          "files": [
+            {
+              "path": "<dictionary>",
+              "mode": "read",
+              "values": "local-only",
+              "description": "value -> label"
+            }
+          ],
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        },
+        {
+          "name": "new-token",
+          "summary": "Write a fresh run key and run id.",
+          "flags": [
+            {
+              "name": "--out",
+              "type": "path",
+              "required": true,
+              "description": "token.json to write (mode 0600)"
+            },
+            {
+              "name": "--run-id",
+              "type": "string",
+              "description": "Run id that goes into every hash (default empty)"
+            },
+            {
+              "name": "--force",
+              "type": "boolean",
+              "description": "Replace an existing file"
+            }
+          ],
+          "stdout": {
+            "format": "json",
+            "description": "{ out, runId }"
+          },
+          "exitCodes": {
+            "0": "ok",
+            "1": "--out exists",
+            "2": "usage"
+          },
+          "sideEffects": "writes-local-files",
+          "network": [],
+          "values": "none",
+          "offline": "Always offline.",
+          "files": [
+            {
+              "path": "<out>",
+              "mode": "write",
+              "values": "local-only",
+              "description": "The new run key, mode 0600"
+            }
+          ],
+          "stderr": {
+            "values": "none",
+            "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+          },
+          "remoteEffects": "none"
+        }
+      ]
+    }
+  ]
+}

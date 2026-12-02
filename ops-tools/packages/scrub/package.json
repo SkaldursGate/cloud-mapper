@@ -1,0 +1,17 @@
+{
+  "name": "@ops-tools/scrub",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Keyed tokenization in the canvas relay's placeholder format, a fail-closed leak check, and the dictionary, token and mapping files a run shares.",
+  "type": "module",
+  "bin": {
+    "scrub": "bin/scrub.js"
+  },
+  "exports": {
+    ".": "./src/index.js",
+    "./cli": "./cli/cli.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

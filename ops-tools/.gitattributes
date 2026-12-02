@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.key binary
+*.crt binary
+# scrub is byte-compared with cloud-mapper's copy: never convert these, whatever core.autocrlf says.
+packages/scrub/src/** -text
+packages/scrub/test/vectors/** -text

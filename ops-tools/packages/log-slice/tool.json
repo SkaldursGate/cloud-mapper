@@ -1,0 +1,193 @@
+{
+  "name": "log-slice",
+  "version": "0.1.0",
+  "summary": "Groups log records into templates with counts, locally or by having Log Analytics run KQL reduce, so an agent reads patterns instead of raw lines.",
+  "bin": "log-slice",
+  "useWhen": [
+    "Handing logs from an incident window to an agent",
+    "Finding which errors are new compared with an earlier window (--baseline)",
+    "Any log volume too large to paste into a prompt"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/log-slice.js"
+  },
+  "commands": [
+    {
+      "name": "group",
+      "summary": "Group log text: variable parts masked, similar shapes merged, stack traces folded to own-code frames, errors first.",
+      "stdin": "Log text: plain lines or JSON lines with a message field",
+      "flags": [
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        },
+        {
+          "name": "--examples",
+          "type": "integer",
+          "default": 2,
+          "description": "Example records per group"
+        },
+        {
+          "name": "--top",
+          "type": "integer",
+          "default": 50,
+          "description": "Groups to print; the rest are counted"
+        },
+        {
+          "name": "--similarity",
+          "type": "string",
+          "default": "0.75",
+          "description": "0-1: how alike two shapes must be to merge"
+        },
+        {
+          "name": "--frames",
+          "type": "integer",
+          "default": 5,
+          "description": "Own-code stack frames kept per trace"
+        },
+        {
+          "name": "--baseline",
+          "type": "path",
+          "description": "An earlier group JSON output; groups not in it are marked new"
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "json",
+            "text"
+          ],
+          "default": "json",
+          "description": "text is one line per group, the fewest tokens"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ summary: { records, groups, byLevel, newGroups?, notShown? }, groups: [{ template, level, count, first, last, new?, examples: [{ line, trace? }] }] }, or text with --format text"
+      },
+      "exitCodes": {
+        "0": "ok",
+        "1": "other error",
+        "2": "usage"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "real",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    },
+    {
+      "name": "query",
+      "summary": "Run the caller's KQL in Log Analytics with reduce appended, so only the top patterns and their counts come back.",
+      "flags": [
+        {
+          "name": "--workspace",
+          "type": "string",
+          "required": true,
+          "description": "Log Analytics workspace (customer) ID"
+        },
+        {
+          "name": "--query",
+          "type": "string",
+          "description": "KQL selecting the rows, e.g. ContainerLogV2 | where PodNamespace == \"web\""
+        },
+        {
+          "name": "--query-file",
+          "type": "path",
+          "description": "The same, from a file"
+        },
+        {
+          "name": "--column",
+          "type": "string",
+          "default": "Message",
+          "description": "Text column (ContainerLogV2: LogMessage)"
+        },
+        {
+          "name": "--since",
+          "type": "duration",
+          "default": "1h",
+          "description": "Time window"
+        },
+        {
+          "name": "--threshold",
+          "type": "string",
+          "default": "0.1",
+          "description": "reduce similarity threshold, 0-1"
+        },
+        {
+          "name": "--top",
+          "type": "integer",
+          "default": 50,
+          "description": "Patterns to return"
+        },
+        {
+          "name": "--fixture",
+          "type": "path",
+          "description": "Saved query API response to use instead of Azure"
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "json",
+            "text"
+          ],
+          "default": "json",
+          "description": "Output format"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ summary: { recordsShown, groups, source }, groups: [{ template, count, examples: [{ line }] }] }"
+      },
+      "env": [
+        {
+          "name": "AZURE_TENANT_ID",
+          "description": "With the next two: client-credentials sign-in; otherwise the Azure CLI login is used"
+        },
+        {
+          "name": "AZURE_CLIENT_ID",
+          "description": "Service principal client ID"
+        },
+        {
+          "name": "AZURE_CLIENT_SECRET",
+          "secret": true,
+          "description": "Service principal secret"
+        }
+      ],
+      "exitCodes": {
+        "0": "ok",
+        "1": "query or sign-in failed (HTTP status and API error code only)",
+        "2": "usage"
+      },
+      "sideEffects": "none",
+      "network": [
+        "login.microsoftonline.com",
+        "api.loganalytics.io"
+      ],
+      "values": "real",
+      "offline": "--fixture <saved response.json>",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "read-only"
+    }
+  ]
+}

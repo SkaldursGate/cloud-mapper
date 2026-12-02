@@ -1,0 +1,107 @@
+{
+  "name": "page-watch",
+  "version": "0.1.0",
+  "summary": "Fetches pages, extracts their main text and reports only the lines that changed since the last run.",
+  "bin": "page-watch",
+  "useWhen": [
+    "Scheduled checks of vendor pages: deprecations, pricing, release notes",
+    "Any pipeline that should act only when a page changed (--fail-on-change)"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/page-watch.js"
+  },
+  "commands": [
+    {
+      "name": "",
+      "summary": "Compare each page with the text kept in --state; the first run records a baseline.",
+      "flags": [
+        {
+          "name": "--url",
+          "type": "url",
+          "required": true,
+          "repeatable": true,
+          "description": "Page to watch"
+        },
+        {
+          "name": "--state",
+          "type": "path",
+          "required": true,
+          "description": "Directory holding the last seen text per page"
+        },
+        {
+          "name": "--fixture",
+          "type": "path",
+          "description": "HTML file to use instead of fetching (one --url)"
+        },
+        {
+          "name": "--keep-boilerplate",
+          "type": "boolean",
+          "description": "Keep nav, header, footer and aside text"
+        },
+        {
+          "name": "--context",
+          "type": "integer",
+          "default": 1,
+          "description": "Unchanged lines before each change"
+        },
+        {
+          "name": "--timeout",
+          "type": "duration",
+          "default": "20s",
+          "description": "Per page"
+        },
+        {
+          "name": "--max-bytes",
+          "type": "integer",
+          "default": 5000000,
+          "description": "Refuse larger pages"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "Compare without updating the state"
+        },
+        {
+          "name": "--fail-on-change",
+          "type": "boolean",
+          "description": "Exit 4 when any page changed"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ changed, pages: [{ url, checkedAt, baseline?, changed, since?, added?, removed?, hunks?: [{ context, removed, added }], error? }] }"
+      },
+      "files": [
+        {
+          "path": "<state>/<hash of url>.json",
+          "mode": "read-write",
+          "values": "real",
+          "description": "Last seen text and hash per page"
+        }
+      ],
+      "exitCodes": {
+        "0": "ok",
+        "1": "a page could not be fetched",
+        "2": "usage",
+        "4": "changed, with --fail-on-change"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [
+        "the given URLs"
+      ],
+      "values": "real",
+      "offline": "--fixture <page.html>",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "read-only"
+    }
+  ]
+}

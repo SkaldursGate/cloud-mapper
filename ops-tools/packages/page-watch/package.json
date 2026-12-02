@@ -1,0 +1,13 @@
+{
+  "name": "@ops-tools/page-watch",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fetches a page, extracts its text and prints only what changed since the last run.",
+  "type": "module",
+  "bin": {
+    "page-watch": "bin/page-watch.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

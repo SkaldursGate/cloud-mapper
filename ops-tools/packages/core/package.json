@@ -1,0 +1,12 @@
+{
+  "name": "@ops-tools/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared command-line plumbing for ops-tools: flag parsing, exit codes, value-free errors, JSON output, Azure tokens, a small YAML writer.",
+  "type": "module",
+  "exports": {
+    "./cli": "./src/cli.js",
+    "./azure": "./src/azure.js",
+    "./yaml": "./src/yaml.js"
+  }
+}

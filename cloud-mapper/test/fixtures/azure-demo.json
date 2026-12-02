@@ -1,0 +1,255 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod",
+    "name": "vnet-demo-prod", "type": "Microsoft.Network/virtualNetworks", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "addressSpace": { "addressPrefixes": ["10.20.0.0/16"] },
+      "dhcpOptions": { "dnsServers": ["10.20.1.4"] },
+      "subnets": [
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-appgw",
+          "name": "snet-appgw", "properties": { "addressPrefix": "10.20.0.0/24" }
+        },
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/AzureFirewallSubnet",
+          "name": "AzureFirewallSubnet", "properties": { "addressPrefix": "10.20.1.0/26" }
+        },
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-aks",
+          "name": "snet-aks",
+          "properties": {
+            "addressPrefix": "10.20.4.0/22",
+            "networkSecurityGroup": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-prod" },
+            "routeTable": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/routeTables/rt-demo-prod" }
+          }
+        },
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-db",
+          "name": "snet-db",
+          "properties": {
+            "addressPrefix": "10.20.8.0/24",
+            "delegations": [{ "properties": { "serviceName": "Microsoft.DBforPostgreSQL/flexibleServers" } }]
+          }
+        },
+        {
+          "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-pe",
+          "name": "snet-pe",
+          "properties": {
+            "addressPrefix": "10.20.9.0/24",
+            "networkSecurityGroup": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-prod" }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/networkSecurityGroups/nsg-demo-prod",
+    "name": "nsg-demo-prod", "type": "Microsoft.Network/networkSecurityGroups", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "securityRules": [
+        { "name": "allow-https-partner", "properties": { "direction": "Inbound", "access": "Allow", "destinationPortRange": "443", "sourceAddressPrefix": "198.51.100.0/24" } },
+        { "name": "allow-lb", "properties": { "direction": "Inbound", "access": "Allow", "destinationPortRange": "*", "sourceAddressPrefix": "AzureLoadBalancer" } }
+      ]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/routeTables/rt-demo-prod",
+    "name": "rt-demo-prod", "type": "Microsoft.Network/routeTables", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "routes": [{ "name": "default", "properties": { "addressPrefix": "0.0.0.0/0", "nextHopType": "VirtualAppliance", "nextHopIpAddress": "10.20.1.4" } }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/publicIPAddresses/pip-agw-demo-prod",
+    "name": "pip-agw-demo-prod", "type": "Microsoft.Network/publicIPAddresses", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "sku": { "name": "Standard" },
+    "properties": {
+      "ipAddress": "203.0.113.14", "publicIPAllocationMethod": "Static",
+      "dnsSettings": { "fqdn": "agw-demo-prod.swedencentral.cloudapp.azure.com" }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/applicationGateways/agw-demo-prod",
+    "name": "agw-demo-prod", "type": "Microsoft.Network/applicationGateways", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "sku": { "name": "WAF_v2", "tier": "WAF_v2" },
+      "operationalState": "Running", "provisioningState": "Succeeded",
+      "gatewayIPConfigurations": [{ "properties": { "subnet": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-appgw" } } }],
+      "frontendIPConfigurations": [{ "properties": { "publicIPAddress": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/publicIPAddresses/pip-agw-demo-prod" } } }],
+      "httpListeners": [{ "properties": { "protocol": "Https", "hostNames": ["login.demo-bank.example"] } }],
+      "backendAddressPools": [
+        { "properties": { "backendAddresses": [{ "ipAddress": "10.20.4.10" }] } },
+        { "properties": { "backendAddresses": [{ "fqdn": "legacy.demo-bank.example" }] } }
+      ],
+      "backendHttpSettingsCollection": [{ "properties": { "port": 8443, "protocol": "Http" } }],
+      "probes": [{ "properties": { "path": "/-/.well-known/openid-configuration", "interval": 30 } }],
+      "sslCertificates": [
+        { "properties": { "keyVaultSecretId": "https://kv-demo-mgmt.vault.azure.net/secrets/login-cert" } },
+        { "properties": { "keyVaultSecretId": "https://kv-customer-demo.vault.azure.net/secrets/partner-cert" } }
+      ],
+      "firewallPolicy": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies/waf-demo-prod" }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies/waf-demo-prod",
+    "name": "waf-demo-prod", "type": "Microsoft.Network/ApplicationGatewayWebApplicationFirewallPolicies", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "policySettings": { "mode": "Prevention", "state": "Enabled" },
+      "managedRules": { "managedRuleSets": [{ "ruleSetType": "OWASP", "ruleSetVersion": "3.2" }] }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/trafficManagerProfiles/tm-demo-prod",
+    "name": "tm-demo-prod", "type": "Microsoft.Network/trafficManagerProfiles", "location": "global",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "profileStatus": "Enabled", "trafficRoutingMethod": "Priority",
+      "dnsConfig": { "fqdn": "demo-login.trafficmanager.net" },
+      "monitorConfig": { "protocol": "HTTPS", "port": 443, "path": "/-/.well-known/openid-configuration", "profileMonitorStatus": "Online" },
+      "endpoints": [{
+        "properties": {
+          "targetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/publicIPAddresses/pip-agw-demo-prod",
+          "target": "agw-demo-prod.swedencentral.cloudapp.azure.com", "endpointMonitorStatus": "Online"
+        }
+      }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/mc-demo-prod/providers/Microsoft.Network/loadBalancers/kubernetes-internal",
+    "name": "kubernetes-internal", "type": "Microsoft.Network/loadBalancers", "location": "swedencentral",
+    "resourceGroup": "mc-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "sku": { "name": "Standard" },
+    "properties": {
+      "frontendIPConfigurations": [{ "properties": { "privateIPAddress": "10.20.4.10", "subnet": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-aks" } } }],
+      "loadBalancingRules": [{ "properties": { "frontendPort": 8443 } }, { "properties": { "frontendPort": 6790 } }],
+      "probes": [{ "properties": { "protocol": "Tcp", "port": 8443 } }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/publicIPAddresses/pip-afw-demo-prod",
+    "name": "pip-afw-demo-prod", "type": "Microsoft.Network/publicIPAddresses", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "sku": { "name": "Standard" },
+    "properties": { "ipAddress": "203.0.113.20", "publicIPAllocationMethod": "Static" }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/azureFirewalls/afw-demo-prod",
+    "name": "afw-demo-prod", "type": "Microsoft.Network/azureFirewalls", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "sku": { "tier": "Standard" }, "threatIntelMode": "Alert", "provisioningState": "Succeeded",
+      "ipConfigurations": [{
+        "properties": {
+          "privateIPAddress": "10.20.1.4",
+          "publicIPAddress": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/publicIPAddresses/pip-afw-demo-prod" },
+          "subnet": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/AzureFirewallSubnet" }
+        }
+      }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.ContainerService/managedClusters/aks-demo-prod",
+    "name": "aks-demo-prod", "type": "Microsoft.ContainerService/managedClusters", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "kubernetesVersion": "1.30.5", "provisioningState": "Succeeded", "powerState": { "code": "Running" },
+      "privateFQDN": "aks-dns-demo-1a2b3c4d.privatelink.swedencentral.azmk8s.io",
+      "nodeResourceGroup": "mc-demo-prod",
+      "apiServerAccessProfile": { "enablePrivateCluster": true },
+      "networkProfile": { "networkPlugin": "azure" },
+      "agentPoolProfiles": [{
+        "count": 3, "maxCount": 12,
+        "vnetSubnetID": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-aks"
+      }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.KeyVault/vaults/kv-demo-mgmt",
+    "name": "kv-demo-mgmt", "type": "Microsoft.KeyVault/vaults", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": { "vaultUri": "https://kv-demo-mgmt.vault.azure.net/", "enableRbacAuthorization": true, "publicNetworkAccess": "Disabled" }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Storage/storageAccounts/stdemoconfprod",
+    "name": "stdemoconfprod", "type": "Microsoft.Storage/storageAccounts", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "sku": { "name": "Premium_LRS" }, "kind": "FileStorage",
+    "properties": { "publicNetworkAccess": "Disabled", "primaryEndpoints": { "file": "https://stdemoconfprod.file.core.windows.net/" } }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/privateEndpoints/pe-stdemoconfprod-file",
+    "name": "pe-stdemoconfprod-file", "type": "Microsoft.Network/privateEndpoints", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": {
+      "subnet": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-pe" },
+      "privateLinkServiceConnections": [{
+        "properties": {
+          "privateLinkServiceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Storage/storageAccounts/stdemoconfprod",
+          "groupIds": ["file"], "privateLinkServiceConnectionState": { "status": "Approved" }
+        }
+      }],
+      "customDnsConfigs": [{ "fqdn": "stdemoconfprod.file.core.windows.net", "ipAddresses": ["10.20.9.5"] }]
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.DBforPostgreSQL/flexibleServers/psql-demo-prod",
+    "name": "psql-demo-prod", "type": "Microsoft.DBforPostgreSQL/flexibleServers", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "sku": { "name": "Standard_D2ds_v5" },
+    "properties": {
+      "version": "16", "state": "Ready", "highAvailability": { "mode": "ZoneRedundant" },
+      "fullyQualifiedDomainName": "psql-demo-prod.postgres.database.azure.com",
+      "network": {
+        "publicNetworkAccess": "Disabled",
+        "delegatedSubnetResourceId": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod/subnets/snet-db",
+        "privateDnsZoneArmResourceId": "/subscriptions/00000000-0000-0000-0000-00000000cccc/resourceGroups/rg-central-dns/providers/Microsoft.Network/privateDnsZones/privatelink.postgres.database.azure.com"
+      }
+    }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000cccc/resourceGroups/rg-central-dns/providers/Microsoft.Network/privateDnsZones/privatelink.postgres.database.azure.com",
+    "name": "privatelink.postgres.database.azure.com", "type": "Microsoft.Network/privateDnsZones", "location": "global",
+    "resourceGroup": "rg-central-dns", "subscriptionId": "00000000-0000-0000-0000-00000000cccc",
+    "properties": { "numberOfRecordSets": 3 }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000cccc/resourceGroups/rg-central-dns/providers/Microsoft.Network/privateDnsZones/privatelink.postgres.database.azure.com/virtualNetworkLinks/link-vnet-demo-prod",
+    "name": "link-vnet-demo-prod", "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks", "location": "global",
+    "resourceGroup": "rg-central-dns", "subscriptionId": "00000000-0000-0000-0000-00000000cccc",
+    "properties": { "virtualNetwork": { "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/virtualNetworks/vnet-demo-prod" } }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.Network/privateDnsZones/privatelink.file.core.windows.net",
+    "name": "privatelink.file.core.windows.net", "type": "Microsoft.Network/privateDnsZones", "location": "global",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": { "numberOfRecordSets": 2 }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-demo-idsrv",
+    "name": "id-demo-idsrv", "type": "Microsoft.ManagedIdentity/userAssignedIdentities", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": { "clientId": "11111111-2222-3333-4444-555555555555", "principalId": "66666666-7777-8888-9999-000000000000" }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/rg-demo-prod/providers/Microsoft.OperationalInsights/workspaces/log-demo-prod",
+    "name": "log-demo-prod", "type": "Microsoft.OperationalInsights/workspaces", "location": "swedencentral",
+    "resourceGroup": "rg-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa",
+    "properties": { "retentionInDays": 30, "customerId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" }
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/mc-demo-prod/providers/Microsoft.Compute/disks/disk-demo-1",
+    "name": "disk-demo-1", "type": "Microsoft.Compute/disks", "location": "swedencentral",
+    "resourceGroup": "mc-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa", "properties": {}
+  },
+  {
+    "id": "/subscriptions/00000000-0000-0000-0000-00000000aaaa/resourceGroups/mc-demo-prod/providers/Microsoft.Compute/disks/disk-demo-2",
+    "name": "disk-demo-2", "type": "Microsoft.Compute/disks", "location": "swedencentral",
+    "resourceGroup": "mc-demo-prod", "subscriptionId": "00000000-0000-0000-0000-00000000aaaa", "properties": {}
+  }
+]

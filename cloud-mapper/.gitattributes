@@ -1,0 +1,6 @@
+# scrub and its vectors are compared byte for byte with ops-tools' copy: keep them LF on every checkout.
+src/scrub/** text eol=lf
+test/scrub/vectors/** text eol=lf
+docs/setup/kubernetes-reader.yaml text eol=lf
+# The recipe pipeline is generated from the prompt files and compared with the committed one.
+docs/recipes/** text eol=lf

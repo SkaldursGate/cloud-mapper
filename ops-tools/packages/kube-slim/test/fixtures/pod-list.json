@@ -1,0 +1,119 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "v1",
+      "kind": "Pod",
+      "metadata": {
+        "name": "web-demo-7c9f8d6b5-abcde",
+        "namespace": "web-demo",
+        "uid": "00000000-0000-4000-8000-000000000001",
+        "resourceVersion": "123456",
+        "creationTimestamp": "2026-11-26T09:00:00Z",
+        "generateName": "web-demo-7c9f8d6b5-",
+        "labels": { "app": "web-demo", "pod-template-hash": "7c9f8d6b5" },
+        "annotations": { "kubectl.kubernetes.io/last-applied-configuration": "{\"apiVersion\":\"v1\",\"kind\":\"Pod\",\"metadata\":{\"name\":\"web-demo\"}}" },
+        "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "ReplicaSet", "name": "web-demo-7c9f8d6b5", "uid": "00000000-0000-4000-8000-000000000002", "controller": true, "blockOwnerDeletion": true }],
+        "managedFields": [
+          { "manager": "kube-controller-manager", "operation": "Update", "apiVersion": "v1", "time": "2026-11-26T09:00:00Z", "fieldsType": "FieldsV1", "fieldsV1": { "f:metadata": { "f:generateName": {}, "f:labels": { ".": {}, "f:app": {}, "f:pod-template-hash": {} }, "f:ownerReferences": { ".": {}, "k:{\"uid\":\"00000000-0000-4000-8000-000000000002\"}": {} } }, "f:spec": { "f:containers": { "k:{\"name\":\"web\"}": { ".": {}, "f:image": {}, "f:imagePullPolicy": {}, "f:name": {}, "f:ports": { ".": {}, "k:{\"containerPort\":8080,\"protocol\":\"TCP\"}": { ".": {}, "f:containerPort": {}, "f:protocol": {} } }, "f:readinessProbe": { ".": {}, "f:failureThreshold": {}, "f:httpGet": { ".": {}, "f:path": {}, "f:port": {}, "f:scheme": {} } }, "f:resources": {}, "f:terminationMessagePath": {}, "f:terminationMessagePolicy": {} } }, "f:dnsPolicy": {}, "f:enableServiceLinks": {}, "f:restartPolicy": {}, "f:schedulerName": {}, "f:securityContext": {}, "f:terminationGracePeriodSeconds": {} } } },
+          { "manager": "kubelet", "operation": "Update", "apiVersion": "v1", "time": "2026-11-26T09:01:00Z", "fieldsType": "FieldsV1", "subresource": "status", "fieldsV1": { "f:status": { "f:conditions": { "k:{\"type\":\"ContainersReady\"}": { ".": {}, "f:lastProbeTime": {}, "f:lastTransitionTime": {}, "f:status": {}, "f:type": {} }, "k:{\"type\":\"Initialized\"}": { ".": {}, "f:lastProbeTime": {}, "f:lastTransitionTime": {}, "f:status": {}, "f:type": {} }, "k:{\"type\":\"Ready\"}": { ".": {}, "f:lastProbeTime": {}, "f:lastTransitionTime": {}, "f:status": {}, "f:type": {} } }, "f:containerStatuses": {}, "f:hostIP": {}, "f:phase": {}, "f:podIP": {}, "f:podIPs": { ".": {}, "k:{\"ip\":\"10.244.1.15\"}": { ".": {}, "f:ip": {} } }, "f:startTime": {} } } }
+        ]
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "web",
+            "image": "registry.example.test/web-demo:1.4.2",
+            "imagePullPolicy": "IfNotPresent",
+            "ports": [{ "containerPort": 8080, "protocol": "TCP" }],
+            "readinessProbe": { "httpGet": { "path": "/healthz", "port": 8080, "scheme": "HTTP" }, "timeoutSeconds": 1, "periodSeconds": 10, "successThreshold": 1, "failureThreshold": 3 },
+            "resources": {},
+            "terminationMessagePath": "/dev/termination-log",
+            "terminationMessagePolicy": "File",
+            "volumeMounts": [{ "name": "kube-api-access-x7k2p", "readOnly": true, "mountPath": "/var/run/secrets/kubernetes.io/serviceaccount" }]
+          }
+        ],
+        "dnsPolicy": "ClusterFirst",
+        "enableServiceLinks": true,
+        "nodeName": "aks-nodepool1-00000000-vmss000001",
+        "preemptionPolicy": "PreemptLowerPriority",
+        "priority": 0,
+        "restartPolicy": "Always",
+        "schedulerName": "default-scheduler",
+        "securityContext": {},
+        "serviceAccount": "default",
+        "serviceAccountName": "default",
+        "terminationGracePeriodSeconds": 30,
+        "tolerations": [
+          { "effect": "NoExecute", "key": "node.kubernetes.io/not-ready", "operator": "Exists", "tolerationSeconds": 300 },
+          { "effect": "NoExecute", "key": "node.kubernetes.io/unreachable", "operator": "Exists", "tolerationSeconds": 300 },
+          { "effect": "NoSchedule", "key": "workload", "operator": "Equal", "value": "web" }
+        ],
+        "volumes": [
+          { "name": "kube-api-access-x7k2p", "projected": { "defaultMode": 420, "sources": [{ "serviceAccountToken": { "expirationSeconds": 3607, "path": "token" } }, { "configMap": { "items": [{ "key": "ca.crt", "path": "ca.crt" }], "name": "kube-root-ca.crt" } }, { "downwardAPI": { "items": [{ "fieldRef": { "apiVersion": "v1", "fieldPath": "metadata.namespace" }, "path": "namespace" }] } }] } }
+        ]
+      },
+      "status": {
+        "phase": "Running",
+        "conditions": [
+          { "type": "PodReadyToStartContainers", "status": "True", "lastProbeTime": null, "lastTransitionTime": "2026-11-26T09:00:05Z" },
+          { "type": "Initialized", "status": "True", "lastProbeTime": null, "lastTransitionTime": "2026-11-26T09:00:00Z" },
+          { "type": "Ready", "status": "False", "lastProbeTime": null, "lastTransitionTime": "2026-11-26T09:05:00Z", "reason": "ContainersNotReady", "message": "containers with unready status: [web]" },
+          { "type": "ContainersReady", "status": "False", "lastProbeTime": null, "lastTransitionTime": "2026-11-26T09:05:00Z", "reason": "ContainersNotReady", "message": "containers with unready status: [web]" },
+          { "type": "PodScheduled", "status": "True", "lastProbeTime": null, "lastTransitionTime": "2026-11-26T09:00:00Z" }
+        ],
+        "hostIP": "10.224.0.4",
+        "hostIPs": [{ "ip": "10.224.0.4" }],
+        "podIP": "10.244.1.15",
+        "podIPs": [{ "ip": "10.244.1.15" }],
+        "qosClass": "BestEffort",
+        "startTime": "2026-11-26T09:00:00Z",
+        "containerStatuses": [
+          {
+            "name": "web",
+            "ready": false,
+            "restartCount": 7,
+            "started": false,
+            "image": "registry.example.test/web-demo:1.4.2",
+            "imageID": "registry.example.test/web-demo@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "containerID": "containerd://0000000000000000000000000000000000000000000000000000000000000000",
+            "state": { "waiting": { "reason": "CrashLoopBackOff", "message": "back-off 5m0s restarting failed container=web pod=web-demo-7c9f8d6b5-abcde_web-demo(00000000-0000-4000-8000-000000000001)" } },
+            "lastState": { "terminated": { "exitCode": 1, "reason": "Error", "startedAt": "2026-11-26T09:30:00Z", "finishedAt": "2026-11-26T09:30:02Z", "containerID": "containerd://0000000000000000000000000000000000000000000000000000000000000000" } }
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": { "name": "web-demo-db", "namespace": "web-demo", "uid": "00000000-0000-4000-8000-000000000003", "resourceVersion": "42" },
+      "type": "Opaque",
+      "data": { "password": "aHVudGVyMg==", "user": "d2ViZGVtbw==" }
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Event",
+      "metadata": { "name": "web-demo-7c9f8d6b5-abcde.1", "namespace": "web-demo" },
+      "involvedObject": { "kind": "Pod", "name": "web-demo-7c9f8d6b5-abcde" },
+      "reason": "BackOff", "type": "Warning", "count": 30, "lastTimestamp": "2026-11-26T09:35:00Z",
+      "message": "Back-off restarting failed container web in pod web-demo-7c9f8d6b5-abcde_web-demo"
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Event",
+      "metadata": { "name": "web-demo-7c9f8d6b5-abcde.2", "namespace": "web-demo" },
+      "involvedObject": { "kind": "Pod", "name": "web-demo-7c9f8d6b5-abcde" },
+      "reason": "BackOff", "type": "Warning", "count": 4, "lastTimestamp": "2026-11-26T09:40:00Z",
+      "message": "Back-off restarting failed container web in pod web-demo-7c9f8d6b5-abcde_web-demo"
+    },
+    {
+      "apiVersion": "v1",
+      "kind": "Event",
+      "metadata": { "name": "web-demo-7c9f8d6b5-abcde.3", "namespace": "web-demo" },
+      "involvedObject": { "kind": "Pod", "name": "web-demo-7c9f8d6b5-abcde" },
+      "reason": "Pulled", "type": "Normal", "count": 8, "lastTimestamp": "2026-11-26T09:29:58Z",
+      "message": "Container image \"registry.example.test/web-demo:1.4.2\" already present on machine"
+    }
+  ]
+}

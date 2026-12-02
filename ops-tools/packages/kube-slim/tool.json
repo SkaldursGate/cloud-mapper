@@ -1,0 +1,77 @@
+{
+  "name": "kube-slim",
+  "version": "0.1.0",
+  "summary": "Strips Kubernetes bookkeeping, API defaults and healthy conditions from kubectl JSON and prints compact YAML.",
+  "bin": "kube-slim",
+  "useWhen": [
+    "Before giving kubectl get -o json output to an agent",
+    "Summarizing events: grouped by object and reason with counts"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/kube-slim.js"
+  },
+  "commands": [
+    {
+      "name": "",
+      "summary": "Slim one object, a List or an array. Secret values become their byte length. Events are grouped.",
+      "stdin": "kubectl get <what> -o json output",
+      "flags": [
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "yaml",
+            "json"
+          ],
+          "default": "yaml",
+          "description": "yaml costs fewer tokens"
+        },
+        {
+          "name": "--raw-status",
+          "type": "boolean",
+          "description": "Keep status unchanged"
+        },
+        {
+          "name": "--max-string",
+          "type": "integer",
+          "default": 2000,
+          "description": "Cut longer strings"
+        },
+        {
+          "name": "--stats",
+          "type": "boolean",
+          "description": "Bytes before and after, to stderr"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent JSON output"
+        }
+      ],
+      "stdout": {
+        "format": "yaml",
+        "description": "The object, or { items: [...], events: [{ object, type, reason, count, last, message }] }"
+      },
+      "exitCodes": {
+        "0": "ok",
+        "1": "input is not JSON or other error",
+        "2": "usage"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "real",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    }
+  ]
+}

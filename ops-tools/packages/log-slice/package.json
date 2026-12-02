@@ -1,0 +1,17 @@
+{
+  "name": "@ops-tools/log-slice",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Groups log lines into templates with counts, or has Log Analytics group them, so an agent reads patterns instead of raw volume.",
+  "type": "module",
+  "bin": {
+    "log-slice": "bin/log-slice.js"
+  },
+  "exports": {
+    "./group": "./src/group.js",
+    "./query": "./src/query.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

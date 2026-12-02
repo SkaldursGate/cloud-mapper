@@ -1,0 +1,99 @@
+{
+  "name": "net-probe",
+  "version": "0.1.0",
+  "summary": "Checks DNS, TCP, TLS and HTTP reachability of targets in order and reports the first step that fails.",
+  "bin": "net-probe",
+  "useWhen": [
+    "Confirming or ruling out a networking hypothesis (private DNS, blocked port, certificate problem, wrong backend status)",
+    "Checking certificate expiry and trust for a list of endpoints",
+    "A smoke check after a deployment"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/net-probe.js"
+  },
+  "commands": [
+    {
+      "name": "",
+      "summary": "Probe each target: dns:// stops after DNS, tcp:// after connect, tls:// after the handshake, http(s):// sends one HEAD or GET and reads no body.",
+      "positionals": "Targets: https://host[:port][/path], http://..., tls://host:port, tcp://host:port or dns://host",
+      "flags": [
+        {
+          "name": "--targets",
+          "type": "path",
+          "description": "JSON array of target strings, added to the positional ones"
+        },
+        {
+          "name": "--resolve",
+          "type": "string",
+          "repeatable": true,
+          "description": "host=ip or host:port=ip: connect to ip instead of resolving host"
+        },
+        {
+          "name": "--dns-server",
+          "type": "string",
+          "description": "IP of a DNS server to ask instead of the system resolver"
+        },
+        {
+          "name": "--sni",
+          "type": "string",
+          "description": "TLS server name to send"
+        },
+        {
+          "name": "--ca",
+          "type": "path",
+          "repeatable": true,
+          "description": "Extra trusted CA certificates (PEM)"
+        },
+        {
+          "name": "--method",
+          "type": "string",
+          "enum": [
+            "HEAD",
+            "GET"
+          ],
+          "default": "HEAD",
+          "description": "HTTP method"
+        },
+        {
+          "name": "--expect-status",
+          "type": "string",
+          "description": "Comma-separated HTTP statuses that count as ok (default: below 400)"
+        },
+        {
+          "name": "--timeout",
+          "type": "duration",
+          "default": "5s",
+          "description": "Per step"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ summary: { total, ok, failed }, targets: [{ target, ok, failedAt?, host, port, checks: { dns: { addresses: [{ address, scope }] }, tcp, tls: { trusted, nameMatches, chain: [{ subject, issuer, sans, validTo, daysLeft }] }, http: { status, headers } } }] }. A failed step carries an error code; later steps say skipped."
+      },
+      "exitCodes": {
+        "0": "every target ok",
+        "1": "other error",
+        "2": "usage",
+        "4": "at least one target failed"
+      },
+      "sideEffects": "none",
+      "network": [
+        "the given targets",
+        "the DNS server, if --dns-server"
+      ],
+      "values": "real",
+      "offline": "None; tests use local servers. Only the given targets are contacted, so the caller bounds what it reaches.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "read-only"
+    }
+  ]
+}

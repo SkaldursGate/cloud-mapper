@@ -1,0 +1,241 @@
+{
+  "name": "scrub",
+  "version": "0.1.0",
+  "summary": "Tokenizes text with a run key and dictionary in the canvas relay's keyed placeholder format, refuses output with a value left over, and restores tokens locally.",
+  "bin": "scrub",
+  "useWhen": [
+    "Before any real-value output (logs, kubectl, probe results) reaches a model outside the relay's redact node",
+    "Giving logs the same tokens as a cloud-mapper map (use the scan's dictionary.json and token.json)",
+    "Putting real values back into a model's answer, locally"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/scrub.js"
+  },
+  "commands": [
+    {
+      "name": "tokenize",
+      "summary": "The default command. Replace every dictionary value with its keyed token; with --detect also emails, JWTs, GUIDs, IP addresses, IBANs, card and phone numbers and host names found by shape. Refuse (exit 3, empty stdout) if a dictionary value or a GUID-, IPv4- or email-shaped string is left.",
+      "stdin": "Text to tokenize",
+      "flags": [
+        {
+          "name": "--token",
+          "type": "path",
+          "required": true,
+          "description": "token.json: run key and run id (a scan's, or one from new-token)"
+        },
+        {
+          "name": "--dictionary",
+          "type": "path",
+          "description": "dictionary.json: value -> label (a scan's)"
+        },
+        {
+          "name": "--detect",
+          "type": "boolean",
+          "description": "Also tokenize values found by shape; use it for text nobody wrote a dictionary for"
+        },
+        {
+          "name": "--allow-patterns",
+          "type": "path",
+          "description": "With --detect: one regex per line for detected values to leave readable"
+        },
+        {
+          "name": "--mapping",
+          "type": "path",
+          "description": "Add token -> value pairs to this file (mode 0600)"
+        },
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Unused by this command"
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "The tokenized text"
+      },
+      "files": [
+        {
+          "path": "<token>",
+          "mode": "read",
+          "values": "local-only",
+          "description": "Run key and run id"
+        },
+        {
+          "path": "<dictionary>",
+          "mode": "read",
+          "values": "local-only",
+          "description": "value -> label"
+        },
+        {
+          "path": "<mapping>",
+          "mode": "read-write",
+          "values": "local-only",
+          "description": "token -> real value, written mode 0600"
+        },
+        {
+          "path": "<allow-patterns>",
+          "mode": "read",
+          "values": "none",
+          "description": "Regexes, one per line"
+        }
+      ],
+      "exitCodes": {
+        "0": "ok",
+        "1": "a file could not be read",
+        "2": "usage",
+        "3": "refused: something would leak"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": "tokenized",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    },
+    {
+      "name": "restore",
+      "summary": "Put real values back into text carrying tokens, from a mapping file. Unknown tokens are left and counted on stderr.",
+      "stdin": "Text with tokens",
+      "flags": [
+        {
+          "name": "--mapping",
+          "type": "path",
+          "required": true,
+          "description": "mapping.json: token -> value"
+        },
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        }
+      ],
+      "stdout": {
+        "format": "text",
+        "description": "The text with real values"
+      },
+      "exitCodes": {
+        "0": "ok",
+        "1": "the mapping could not be read",
+        "2": "usage"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "real",
+      "offline": "Always offline.",
+      "files": [
+        {
+          "path": "<mapping>",
+          "mode": "read",
+          "values": "local-only",
+          "description": "token -> real value"
+        }
+      ],
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    },
+    {
+      "name": "check",
+      "summary": "The leak check alone.",
+      "stdin": "Text about to leave",
+      "flags": [
+        {
+          "name": "--dictionary",
+          "type": "path",
+          "description": "dictionary.json"
+        },
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ ok, leakedLabels: [label], patterns: { guid|ipv4|email: count } }"
+      },
+      "exitCodes": {
+        "0": "clean",
+        "1": "a file could not be read",
+        "2": "usage",
+        "3": "something would leak"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "none",
+      "offline": "Always offline.",
+      "files": [
+        {
+          "path": "<dictionary>",
+          "mode": "read",
+          "values": "local-only",
+          "description": "value -> label"
+        }
+      ],
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    },
+    {
+      "name": "new-token",
+      "summary": "Write a fresh run key and run id.",
+      "flags": [
+        {
+          "name": "--out",
+          "type": "path",
+          "required": true,
+          "description": "token.json to write (mode 0600)"
+        },
+        {
+          "name": "--run-id",
+          "type": "string",
+          "description": "Run id that goes into every hash (default empty)"
+        },
+        {
+          "name": "--force",
+          "type": "boolean",
+          "description": "Replace an existing file"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ out, runId }"
+      },
+      "exitCodes": {
+        "0": "ok",
+        "1": "--out exists",
+        "2": "usage"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": "none",
+      "offline": "Always offline.",
+      "files": [
+        {
+          "path": "<out>",
+          "mode": "write",
+          "values": "local-only",
+          "description": "The new run key, mode 0600"
+        }
+      ],
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    }
+  ]
+}

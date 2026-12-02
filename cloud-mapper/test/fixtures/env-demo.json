@@ -1,0 +1,25 @@
+{
+  "name": "demo",
+  "policy": "strict",
+  "azure": {
+    "scopes": [
+      { "subscription": "00000000-0000-0000-0000-00000000aaaa" },
+      { "subscription": "00000000-0000-0000-0000-00000000cccc", "resourceGroups": ["rg-central-dns"] }
+    ]
+  },
+  "kubernetes": { "cluster": "aks-demo-prod", "namespaces": ["ingress-nginx", "demo-idp"] },
+  "externals": [
+    {
+      "name": "Cloudflare",
+      "vendor": true,
+      "edge": "routes-to",
+      "targets": ["demo-login.trafficmanager.net"],
+      "note": "Customer-managed proxy and WAF in front of the platform; its logs are not visible."
+    }
+  ],
+  "annotations": {
+    "agw-demo-prod": ["TLS ends here; the backend leg is HTTP on 8443"],
+    "stdemoconfprod": ["Identity server config share; the storage key comes from Helm values, so rotating it breaks the mount"],
+    "agw-retired": ["stale note for a gateway that no longer exists"]
+  }
+}

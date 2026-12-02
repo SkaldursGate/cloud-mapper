@@ -1,0 +1,85 @@
+{
+  "name": "json-shape",
+  "version": "0.1.0",
+  "summary": "Describes a large JSON document by its paths, types, presence, value ranges, enums and a few samples, instead of the whole thing.",
+  "bin": "json-shape",
+  "useWhen": [
+    "An API or tool returned more JSON than belongs in a prompt",
+    "An agent needs to know what fields exist before asking for specific rows"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/json-shape.js"
+  },
+  "commands": [
+    {
+      "name": "",
+      "summary": "Summarize the JSON on stdin or in a file.",
+      "stdin": "Any JSON document",
+      "flags": [
+        {
+          "name": "--input",
+          "type": "path",
+          "description": "Read this file instead of stdin"
+        },
+        {
+          "name": "--format",
+          "type": "string",
+          "enum": [
+            "json",
+            "text"
+          ],
+          "default": "json",
+          "description": "text is one line per path"
+        },
+        {
+          "name": "--max-distinct",
+          "type": "integer",
+          "default": 5,
+          "description": "List all values when a path has at most this many"
+        },
+        {
+          "name": "--examples",
+          "type": "integer",
+          "default": 3,
+          "description": "Example values for other string paths"
+        },
+        {
+          "name": "--samples",
+          "type": "integer",
+          "default": 2,
+          "description": "Sample records from the largest array"
+        },
+        {
+          "name": "--max-keys",
+          "type": "integer",
+          "default": 50,
+          "description": "Objects with more keys are treated as maps"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ summary: { bytes, paths, records? }, fields: [{ path, types, present?, length?, range?, values?, distinct?, examples?, stringLength? }], samples? }"
+      },
+      "exitCodes": {
+        "0": "ok",
+        "1": "input is not JSON or other error",
+        "2": "usage"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "real",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    }
+  ]
+}

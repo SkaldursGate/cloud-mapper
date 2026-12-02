@@ -1,0 +1,416 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ops-tools.local/schemas/tool.schema.json",
+  "title": "ops-tools manifest",
+  "description": "What a pipeline builder (a person or an agent) needs to wire a tool into a run-command node without reading its source: commands, flags, what goes in and comes out, exit codes, credentials, network use and side effects.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "version",
+    "summary",
+    "bin",
+    "commands"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]*$"
+    },
+    "version": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "One sentence: what it is for."
+    },
+    "bin": {
+      "type": "string",
+      "description": "The executable name."
+    },
+    "useWhen": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Situations where a pipeline should reach for this tool."
+    },
+    "commands": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/command"
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "node",
+        "entry"
+      ],
+      "properties": {
+        "node": {
+          "type": "string",
+          "description": "Supported Node versions, as in package.json engines (\">=22\")."
+        },
+        "entry": {
+          "type": "string",
+          "description": "The executable, relative to the package root (bin/<name>.js)."
+        }
+      },
+      "description": "What an image build needs to install and start the tool."
+    }
+  },
+  "$defs": {
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "summary",
+        "flags",
+        "stdout",
+        "exitCodes",
+        "sideEffects",
+        "network",
+        "values"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Subcommand, or \"\" when the tool has none."
+        },
+        "summary": {
+          "type": "string"
+        },
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type",
+              "description"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^--[a-z][a-z0-9-]*$"
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "boolean",
+                  "integer",
+                  "duration",
+                  "date-time",
+                  "path",
+                  "url"
+                ]
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "repeatable": {
+                "type": "boolean"
+              },
+              "default": {},
+              "enum": {
+                "type": "array"
+              },
+              "description": {
+                "type": "string"
+              },
+              "pattern": {
+                "type": "string",
+                "description": "A regex the value must match, beyond its type (\"^\\d+[mhd]$\")."
+              }
+            }
+          }
+        },
+        "positionals": {
+          "type": "string",
+          "description": "What bare arguments mean, if any."
+        },
+        "stdin": {
+          "type": "string",
+          "description": "What the command reads from stdin, if anything."
+        },
+        "stdout": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "format",
+            "description"
+          ],
+          "properties": {
+            "format": {
+              "enum": [
+                "json",
+                "yaml",
+                "text",
+                "none"
+              ]
+            },
+            "description": {
+              "type": "string"
+            },
+            "schema": {
+              "type": "object",
+              "description": "Optional JSON Schema of the stdout document."
+            },
+            "contentType": {
+              "description": "Optional media type of stdout, copied into a template's run-command outputContentType so a relay viewer plugin can open the item. One type, or one per value of a flag (cloud-mapper render --format html|json|mermaid).",
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/mediaType"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "byFlag",
+                    "cases"
+                  ],
+                  "properties": {
+                    "byFlag": {
+                      "type": "string",
+                      "pattern": "^--[a-z][a-z0-9-]*$",
+                      "description": "The flag that decides; it must be one of this command's flags."
+                    },
+                    "cases": {
+                      "type": "object",
+                      "minProperties": 1,
+                      "additionalProperties": {
+                        "$ref": "#/$defs/mediaType"
+                      },
+                      "description": "Flag value -> media type. Every value the flag accepts must be listed, its default included."
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "values",
+              "description"
+            ],
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "none",
+                  "read",
+                  "read-write",
+                  "write"
+                ],
+                "description": "read, write or read-write by this command; none when it is only named here, e.g. a dictionary an earlier command wrote that a redact step needs."
+              },
+              "description": {
+                "type": "string"
+              },
+              "values": {
+                "$ref": "#/$defs/fileLevel"
+              },
+              "when": {
+                "type": "string",
+                "description": "Only written or read in this case, e.g. \"--tokenize self\"."
+              },
+              "from": {
+                "type": "string",
+                "description": "Written by this earlier command (one of requires), not by this one; the path's placeholder is the requires.through flag. redactWith may name such a file."
+              },
+              "namedIn": {
+                "type": "string",
+                "pattern": "^--[a-z][a-z0-9-]*$",
+                "description": "This file's path is not an argument: it is read from the file this flag names (cloud-mapper's kubernetes.kubeconfig, inside the --env file). That file must itself be listed here as local-only, so the path never leaves the machine either."
+              }
+            }
+          }
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "description"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "secret": {
+                "type": "boolean"
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "exitCodes": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9]+$"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "sideEffects": {
+          "enum": [
+            "none",
+            "writes-local-files",
+            "external-writes"
+          ],
+          "description": "external-writes means it changes something outside the machine; such a command belongs after an approval gate."
+        },
+        "network": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Hosts or kinds of destinations it contacts; empty when it never touches the network."
+        },
+        "values": {
+          "description": "What stdout can carry. A fixed level, or one that depends on a flag (cloud-mapper's --tokenize self|relay). See $defs/outputLevel.",
+          "oneOf": [
+            {
+              "$ref": "#/$defs/outputLevel"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "byFlag",
+                "cases"
+              ],
+              "properties": {
+                "byFlag": {
+                  "type": "string",
+                  "pattern": "^--[a-z][a-z0-9-]*$",
+                  "description": "The flag that decides; it must be one of this command's flags."
+                },
+                "cases": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "additionalProperties": {
+                    "$ref": "#/$defs/outputLevel"
+                  },
+                  "description": "Flag value -> level. Every value the flag accepts must be listed, its default included."
+                }
+              }
+            }
+          ]
+        },
+        "offline": {
+          "type": "string",
+          "description": "How to run it without credentials or network, e.g. a --fixture flag."
+        },
+        "redactWith": {
+          "type": "string",
+          "description": "When stdout is real, the dictionary a redact step should use, e.g. <out>/dictionary.json."
+        },
+        "stderr": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "values",
+            "description"
+          ],
+          "properties": {
+            "values": {
+              "$ref": "#/$defs/outputLevel"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "description": "What stderr carries. Under the contract it is none: counts, flags, codes, never values."
+        },
+        "lifetime": {
+          "enum": [
+            "exits",
+            "until-stopped"
+          ],
+          "description": "exits (the default when omitted): the command finishes on its own. until-stopped: it serves or watches until a signal stops it (cloud-mapper watch), so it is for a person at a terminal, never a pipeline step, and no command can require it."
+        },
+        "remoteEffects": {
+          "enum": [
+            "none",
+            "read-only",
+            "writes"
+          ],
+          "description": "What the command does to systems off the machine: nothing, only reads (queries, GETs, probes), or changes. sideEffects says what it does locally."
+        },
+        "requires": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "command",
+              "through",
+              "description"
+            ],
+            "properties": {
+              "tool": {
+                "type": "string",
+                "description": "Another tool's name; omitted means this tool."
+              },
+              "command": {
+                "type": "string",
+                "description": "The command that must have run first."
+              },
+              "through": {
+                "type": "string",
+                "pattern": "^--[a-z][a-z0-9-]*$",
+                "description": "This command's flag that takes what the earlier command wrote (view --from takes scan's --out)."
+              },
+              "description": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Commands that must run before this one; a pipeline builder puts them earlier and wires the flag."
+        }
+      }
+    },
+    "mediaType": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$",
+      "description": "A lower-case media type, the same rule as canvas-relay's run-command outputContentType."
+    },
+    "outputLevel": {
+      "enum": [
+        "none",
+        "tokenized",
+        "real"
+      ],
+      "description": "none: carries nothing from the input or environment. tokenized: real values replaced by keyed tokens and leak-checked; may go to a model. real: carries real names, addresses or log text; a redact step must run before a model sees it."
+    },
+    "fileLevel": {
+      "enum": [
+        "none",
+        "tokenized",
+        "real",
+        "local-only"
+      ],
+      "description": "As outputLevel, plus local-only: real values or key material that never leave the machine and are never sent to a model, even redacted (dictionaries, run keys, restore mappings, full graphs)."
+    }
+  }
+}

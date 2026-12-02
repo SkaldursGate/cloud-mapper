@@ -1,0 +1,12 @@
+{
+  "name": "strict",
+  "description": "Nothing confidential and nothing publicly identifying reaches an AI provider. Secrets are dropped from the graph; identifiers, endpoints, names and addresses are tokenized.",
+  "actions": {
+    "safe": "keep",
+    "identifier": "tokenize",
+    "public-endpoint": "tokenize",
+    "internal-name": "tokenize",
+    "private-address": "tokenize",
+    "secret": "drop"
+  }
+}

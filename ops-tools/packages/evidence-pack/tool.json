@@ -1,0 +1,106 @@
+{
+  "name": "evidence-pack",
+  "version": "0.1.0",
+  "summary": "Bundles files into a tar.gz with a manifest of SHA-256 hashes, and verifies such a bundle.",
+  "bin": "evidence-pack",
+  "useWhen": [
+    "Handing an incident's map, logs, report and agent outputs to a person in one file",
+    "Keeping what a run saw, so it can be checked or replayed later"
+  ],
+  "runtime": {
+    "node": ">=22",
+    "entry": "bin/evidence-pack.js"
+  },
+  "commands": [
+    {
+      "name": "create",
+      "summary": "Pack files and directories (walked) under --root, with manifest.json first.",
+      "positionals": "Files or directories, relative to --root",
+      "flags": [
+        {
+          "name": "--out",
+          "type": "path",
+          "required": true,
+          "description": "Archive to write (.tar.gz)"
+        },
+        {
+          "name": "--root",
+          "type": "path",
+          "description": "Base directory (default: current directory); paths outside it are refused"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "Free text stored in the manifest"
+        },
+        {
+          "name": "--force",
+          "type": "boolean",
+          "description": "Overwrite an existing --out"
+        },
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ out, files, bytes, archiveBytes, archiveSha256 }"
+      },
+      "files": [
+        {
+          "path": "<out>",
+          "mode": "write",
+          "values": "real",
+          "description": "The archive: the files as they are"
+        }
+      ],
+      "exitCodes": {
+        "0": "ok",
+        "1": "a path is missing, a link, outside --root, or --out exists",
+        "2": "usage"
+      },
+      "sideEffects": "writes-local-files",
+      "network": [],
+      "values": "real",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    },
+    {
+      "name": "verify",
+      "summary": "Check every file in an archive against its manifest.",
+      "positionals": "One archive",
+      "flags": [
+        {
+          "name": "--pretty",
+          "type": "boolean",
+          "description": "Indent the JSON"
+        }
+      ],
+      "stdout": {
+        "format": "json",
+        "description": "{ ok, createdAt, note?, files, problems: [{ path, problem }], archiveSha256 }"
+      },
+      "exitCodes": {
+        "0": "intact",
+        "1": "could not read the file",
+        "2": "usage",
+        "4": "something differs"
+      },
+      "sideEffects": "none",
+      "network": [],
+      "values": "none",
+      "offline": "Always offline.",
+      "stderr": {
+        "values": "none",
+        "description": "One line on failure: files, flags, counts, statuses and codes, never values."
+      },
+      "remoteEffects": "none"
+    }
+  ]
+}

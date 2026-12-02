@@ -1,0 +1,17 @@
+{
+  "name": "@ops-tools/json-assert",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Checks JSON (or JSON inside agent text) against a JSON Schema or a golden file, without echoing values.",
+  "type": "module",
+  "bin": {
+    "json-assert": "bin/json-assert.js"
+  },
+  "exports": {
+    ".": "./src/check.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0",
+    "ajv": "^8.20.0"
+  }
+}

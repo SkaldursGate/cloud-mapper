@@ -1,0 +1,294 @@
+{
+  "apiVersion": "v1",
+  "kind": "List",
+  "items": [
+    {
+      "apiVersion": "networking.k8s.io/v1", "kind": "IngressClass",
+      "metadata": { "name": "nginx", "annotations": { "ingressclass.kubernetes.io/is-default-class": "true" } },
+      "spec": { "controller": "k8s.io/ingress-nginx" }
+    },
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": {
+        "name": "ingress-nginx-controller", "namespace": "ingress-nginx",
+        "annotations": { "service.beta.kubernetes.io/azure-load-balancer-internal": "true" }
+      },
+      "spec": {
+        "type": "LoadBalancer", "clusterIP": "10.0.112.40",
+        "ports": [{ "port": 80, "targetPort": "http", "protocol": "TCP" }, { "port": 443, "targetPort": "https", "protocol": "TCP" }],
+        "selector": { "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/component": "controller" }
+      },
+      "status": { "loadBalancer": { "ingress": [{ "ip": "10.20.4.10" }] } }
+    },
+    {
+      "apiVersion": "v1", "kind": "Endpoints",
+      "metadata": { "name": "ingress-nginx-controller", "namespace": "ingress-nginx" },
+      "subsets": [{ "addresses": [{ "ip": "10.244.1.12" }, { "ip": "10.244.2.7" }] }]
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment",
+      "metadata": { "name": "ingress-nginx-controller", "namespace": "ingress-nginx" },
+      "spec": {
+        "replicas": 2,
+        "selector": { "matchLabels": { "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/component": "controller" } },
+        "template": {
+          "metadata": { "labels": { "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/component": "controller" } },
+          "spec": {
+            "containers": [{
+              "name": "controller",
+              "image": "registry.k8s.io/ingress-nginx/controller:v1.11.2@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+              "args": ["/nginx-ingress-controller", "--controller-class=k8s.io/ingress-nginx", "--ingress-class=nginx"],
+              "ports": [{ "containerPort": 80 }, { "containerPort": 443 }]
+            }]
+          }
+        }
+      },
+      "status": {
+        "readyReplicas": 2, "availableReplicas": 2, "updatedReplicas": 2,
+        "conditions": [{ "type": "Available", "status": "True", "reason": "MinimumReplicasAvailable" }]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": { "name": "ingress-nginx-controller-6d5f8b7c9-qwert", "namespace": "ingress-nginx",
+        "labels": { "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/component": "controller", "pod-template-hash": "6d5f8b7c9" } },
+      "status": { "phase": "Running", "podIP": "10.244.1.12", "containerStatuses": [{ "name": "controller", "ready": true, "restartCount": 0 }] }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": { "name": "ingress-nginx-controller-6d5f8b7c9-asdfg", "namespace": "ingress-nginx",
+        "labels": { "app.kubernetes.io/name": "ingress-nginx", "app.kubernetes.io/component": "controller", "pod-template-hash": "6d5f8b7c9" } },
+      "status": { "phase": "Running", "podIP": "10.244.2.7", "containerStatuses": [{ "name": "controller", "ready": true, "restartCount": 1 }] }
+    },
+    {
+      "apiVersion": "networking.k8s.io/v1", "kind": "Ingress",
+      "metadata": { "name": "idp-login", "namespace": "demo-idp" },
+      "spec": {
+        "ingressClassName": "nginx",
+        "tls": [{ "hosts": ["login.demo-bank.example"], "secretName": "idp-login-tls" }],
+        "rules": [{
+          "host": "login.demo-bank.example",
+          "http": { "paths": [{ "path": "/", "pathType": "Prefix", "backend": { "service": { "name": "idp-runtime", "port": { "number": 8443 } } } }] }
+        }]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": { "name": "idp-runtime", "namespace": "demo-idp" },
+      "spec": { "type": "ClusterIP", "clusterIP": "10.0.45.10", "ports": [{ "port": 8443, "targetPort": 8443, "protocol": "TCP" }], "selector": { "app": "idp-runtime" } }
+    },
+    {
+      "apiVersion": "v1", "kind": "Endpoints",
+      "metadata": { "name": "idp-runtime", "namespace": "demo-idp" },
+      "subsets": [{ "addresses": [{ "ip": "10.244.1.30" }], "notReadyAddresses": [{ "ip": "10.244.2.31" }] }]
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "Deployment",
+      "metadata": { "name": "idp-runtime", "namespace": "demo-idp" },
+      "spec": {
+        "replicas": 2,
+        "strategy": { "type": "RollingUpdate" },
+        "selector": { "matchLabels": { "app": "idp-runtime" } },
+        "template": {
+          "metadata": { "labels": { "app": "idp-runtime" } },
+          "spec": {
+            "serviceAccountName": "idp-runtime",
+            "containers": [{
+              "name": "idp",
+              "image": "acrdemoprod.azurecr.io/demo/idp:9.1.0",
+              "ports": [{ "containerPort": 8443 }, { "containerPort": 4465 }],
+              "env": [
+                { "name": "DB_PASSWORD", "valueFrom": { "secretKeyRef": { "name": "idp-db-credentials", "key": "password" } } },
+                { "name": "DB_URL", "value": "postgres://idp:hunter2-demo@psql-demo-prod.postgres.database.azure.com:5432/idp" }
+              ],
+              "resources": { "limits": { "cpu": "2", "memory": "4Gi" } },
+              "readinessProbe": { "httpGet": { "path": "/healthz", "port": 4465 } },
+              "livenessProbe": { "httpGet": { "path": "/healthz", "port": 4465 } }
+            }],
+            "volumes": [
+              { "name": "secrets", "csi": { "driver": "secrets-store.csi.k8s.io", "volumeAttributes": { "secretProviderClass": "idp-kv" } } },
+              { "name": "config", "persistentVolumeClaim": { "claimName": "idp-config" } }
+            ]
+          }
+        }
+      },
+      "status": {
+        "readyReplicas": 1, "availableReplicas": 1, "updatedReplicas": 2,
+        "conditions": [{ "type": "Available", "status": "False", "reason": "MinimumReplicasUnavailable", "message": "Deployment idp-runtime does not have minimum availability." }]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-aaaaa", "namespace": "demo-idp", "labels": { "app": "idp-runtime", "pod-template-hash": "7f9c5d6b8" } },
+      "status": { "phase": "Running", "podIP": "10.244.1.30", "containerStatuses": [{ "name": "idp", "ready": true, "restartCount": 0 }] }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-bbbbb", "namespace": "demo-idp", "labels": { "app": "idp-runtime", "pod-template-hash": "7f9c5d6b8" } },
+      "status": {
+        "phase": "Running", "podIP": "10.244.2.31",
+        "containerStatuses": [{
+          "name": "idp", "ready": false, "restartCount": 7,
+          "state": { "waiting": { "reason": "CrashLoopBackOff", "message": "back-off 5m0s restarting failed container=idp pod=idp-runtime-7f9c5d6b8-bbbbb_demo-idp" } },
+          "lastState": { "terminated": { "reason": "Error", "exitCode": 1 } }
+        }]
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": { "name": "idp-admin", "namespace": "demo-idp" },
+      "spec": { "type": "ClusterIP", "clusterIP": "None", "ports": [{ "port": 6749, "protocol": "TCP" }], "selector": { "app": "idp-admin" } }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "StatefulSet",
+      "metadata": { "name": "idp-admin", "namespace": "demo-idp" },
+      "spec": {
+        "replicas": 1,
+        "selector": { "matchLabels": { "app": "idp-admin" } },
+        "template": {
+          "metadata": { "labels": { "app": "idp-admin" } },
+          "spec": {
+            "serviceAccountName": "idp-admin",
+            "containers": [{ "name": "admin", "image": "acrdemoprod.azurecr.io/demo/idp:9.1.0", "ports": [{ "containerPort": 6749 }] }],
+            "volumes": [{ "name": "data", "persistentVolumeClaim": { "claimName": "idp-admin-data" } }]
+          }
+        }
+      },
+      "status": { "readyReplicas": 1 }
+    },
+    {
+      "apiVersion": "v1", "kind": "Pod",
+      "metadata": { "name": "idp-admin-0", "namespace": "demo-idp", "labels": { "app": "idp-admin" } },
+      "status": { "phase": "Running", "containerStatuses": [{ "name": "admin", "ready": true, "restartCount": 0 }] }
+    },
+    {
+      "apiVersion": "v1", "kind": "Service",
+      "metadata": { "name": "idp-legacy", "namespace": "demo-idp" },
+      "spec": { "type": "ClusterIP", "clusterIP": "10.0.45.99", "ports": [{ "port": 8080 }], "selector": { "app": "idp-legacy" } }
+    },
+    {
+      "apiVersion": "v1", "kind": "ServiceAccount",
+      "metadata": {
+        "name": "idp-runtime", "namespace": "demo-idp",
+        "annotations": {
+          "azure.workload.identity/client-id": "11111111-2222-3333-4444-555555555555",
+          "azure.workload.identity/tenant-id": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        }
+      }
+    },
+    {
+      "apiVersion": "external-secrets.io/v1beta1", "kind": "SecretStore",
+      "metadata": { "name": "demo-kv-store", "namespace": "demo-idp" },
+      "spec": {
+        "provider": {
+          "azurekv": {
+            "authType": "WorkloadIdentity", "vaultUrl": "https://kv-customer-demo.vault.azure.net",
+            "serviceAccountRef": { "name": "idp-runtime" }
+          }
+        }
+      },
+      "status": { "conditions": [{ "type": "Ready", "status": "True", "reason": "Valid" }] }
+    },
+    {
+      "apiVersion": "external-secrets.io/v1beta1", "kind": "ExternalSecret",
+      "metadata": { "name": "idp-db-credentials", "namespace": "demo-idp" },
+      "spec": {
+        "refreshInterval": "1h",
+        "secretStoreRef": { "name": "demo-kv-store", "kind": "SecretStore" },
+        "target": { "name": "idp-db-credentials" },
+        "data": [{ "secretKey": "password", "remoteRef": { "key": "idp-db-password" } }]
+      },
+      "status": {
+        "conditions": [{ "type": "Ready", "status": "False", "reason": "SecretSyncedError", "message": "could not get secret idp-db-password from kv-customer-demo.vault.azure.net: 403" }]
+      }
+    },
+    {
+      "apiVersion": "secrets-store.csi.x-k8s.io/v1", "kind": "SecretProviderClass",
+      "metadata": { "name": "idp-kv", "namespace": "demo-idp" },
+      "spec": {
+        "provider": "azure",
+        "parameters": {
+          "usePodIdentity": "false", "keyvaultName": "kv-demo-mgmt",
+          "clientID": "11111111-2222-3333-4444-555555555555", "tenantId": "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+          "objects": "array:\n  - |\n    objectName: idp-signing-key\n    objectType: secret\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "v1", "kind": "PersistentVolumeClaim",
+      "metadata": { "name": "idp-config", "namespace": "demo-idp" },
+      "spec": { "storageClassName": "azurefile-csi", "accessModes": ["ReadWriteMany"], "volumeName": "pvc-0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0" },
+      "status": { "phase": "Bound", "capacity": { "storage": "1Gi" } }
+    },
+    {
+      "apiVersion": "v1", "kind": "Event",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-bbbbb.17a", "namespace": "demo-idp" },
+      "type": "Warning", "reason": "BackOff", "count": 12,
+      "message": "Back-off restarting failed container idp in pod idp-runtime-7f9c5d6b8-bbbbb_demo-idp",
+      "involvedObject": { "kind": "Pod", "namespace": "demo-idp", "name": "idp-runtime-7f9c5d6b8-bbbbb", "apiVersion": "v1" }
+    },
+    {
+      "apiVersion": "v1", "kind": "Event",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-aaaaa.17b", "namespace": "demo-idp" },
+      "type": "Warning", "reason": "Unhealthy", "count": 3,
+      "message": "Readiness probe failed: Get \"http://10.244.1.30:4465/healthz\": context deadline exceeded",
+      "involvedObject": { "kind": "Pod", "namespace": "demo-idp", "name": "idp-runtime-7f9c5d6b8-aaaaa", "apiVersion": "v1" }
+    },
+    {
+      "apiVersion": "v1", "kind": "Event",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-aaaaa.17c", "namespace": "demo-idp" },
+      "type": "Warning", "reason": "Failed to pull from acrdemoprod.azurecr.io", "count": 1,
+      "involvedObject": { "kind": "Pod", "namespace": "demo-idp", "name": "idp-runtime-7f9c5d6b8-aaaaa", "apiVersion": "v1" }
+    },
+    {
+      "apiVersion": "v1", "kind": "Event",
+      "metadata": { "name": "idp-runtime-7f9c5d6b8-aaaaa.17d", "namespace": "demo-idp" },
+      "type": "Normal", "reason": "Pulled", "count": 1,
+      "involvedObject": { "kind": "Pod", "namespace": "demo-idp", "name": "idp-runtime-7f9c5d6b8-aaaaa", "apiVersion": "v1" }
+    },
+    {
+      "apiVersion": "events.k8s.io/v1", "kind": "Event",
+      "metadata": { "name": "idp-db-credentials.17e", "namespace": "demo-idp" },
+      "type": "Warning", "reason": "UpdateFailed", "series": { "count": 4 },
+      "note": "could not get secret idp-db-password from kv-customer-demo.vault.azure.net: 403",
+      "regarding": { "kind": "ExternalSecret", "namespace": "demo-idp", "name": "idp-db-credentials", "apiVersion": "external-secrets.io/v1beta1" }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "ReplicaSet",
+      "metadata": {
+        "name": "idp-runtime-5c4b3a291", "namespace": "demo-idp", "creationTimestamp": "2026-11-20T14:00:00Z",
+        "annotations": { "deployment.kubernetes.io/revision": "4" },
+        "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "Deployment", "name": "idp-runtime" }]
+      },
+      "spec": { "replicas": 0, "template": { "spec": { "containers": [{ "name": "idp", "image": "acrdemoprod.azurecr.io/demo/idp:9.0.3" }] } } }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "ReplicaSet",
+      "metadata": {
+        "name": "idp-runtime-7f9c5d6b8", "namespace": "demo-idp", "creationTimestamp": "2026-11-26T08:55:00Z",
+        "annotations": { "deployment.kubernetes.io/revision": "5" },
+        "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "Deployment", "name": "idp-runtime" }]
+      },
+      "spec": { "replicas": 2, "template": { "spec": { "containers": [{ "name": "idp", "image": "acrdemoprod.azurecr.io/demo/idp:9.1.0" }] } } }
+    },
+    {
+      "apiVersion": "apps/v1", "kind": "ReplicaSet",
+      "metadata": {
+        "name": "ingress-nginx-controller-6d5f8b7c9", "namespace": "ingress-nginx", "creationTimestamp": "2026-10-01T09:00:00Z",
+        "annotations": { "deployment.kubernetes.io/revision": "1" },
+        "ownerReferences": [{ "apiVersion": "apps/v1", "kind": "Deployment", "name": "ingress-nginx-controller" }]
+      },
+      "spec": { "replicas": 2, "template": { "spec": { "containers": [{ "name": "controller", "image": "registry.k8s.io/ingress-nginx/controller:v1.11.2" }] } } }
+    },
+    {
+      "apiVersion": "v1", "kind": "Secret",
+      "metadata": { "name": "idp-db-credentials", "namespace": "demo-idp" },
+      "data": { "password": "aHVudGVyMi1kZW1vLXNlY3JldA==" }
+    },
+    {
+      "apiVersion": "v1", "kind": "ConfigMap",
+      "metadata": { "name": "idp-settings", "namespace": "demo-idp" },
+      "data": { "upstream": "https://legacy.demo-bank.example" }
+    }
+  ]
+}

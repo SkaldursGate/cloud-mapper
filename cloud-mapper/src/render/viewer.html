@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:">
+<meta name="referrer" content="no-referrer">
+<title>Resource map</title>
+<!--
+  cloud-mapper's map viewer. One self-contained page: no libraries, no fonts, no network except
+  its own origin when served by `cloud-mapper watch`. Its data arrives one of three ways:
+    - embedded in the #map-data block below (`cloud-mapper render --format html`);
+    - window.postMessage({ type: 'cloud-mapper/render', doc }) from the embedding page, or
+      canvas-stack's viewer-plugin messages: canvas/viewer-init (answered with canvas/viewer-ready),
+      then canvas/artifact with the render document as text (canvas-relay docs/viewer-plugins.md);
+    - window.CloudMap.show(doc), called by the live loader `watch` appends.
+  Every value is written as text, never as markup: reasons are model-written.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f6f6f3; --surface: #ffffff; --surface-2: #f0f0ec; --border: #d8d8d2; --text: #1d1d1b; --muted: #6a6a64;
+  --edge: #a3a39c; --flow: #2c5fd4; --accent: #2c5fd4; --on-accent: #ffffff;
+  --broken: #cf2e2e; --suspect: #d98500; --ok: #2b7a33; --checked: #5f7c8a;
+  --broken-bg: #fdecec; --suspect-bg: #fff4e0; --ok-bg: #e9f5ea; --checked-bg: #eef3f5;
+  --shadow: 0 1px 2px rgba(0,0,0,.06), 0 2px 8px rgba(0,0,0,.04);
+}
+/* Dark: the host's theme (canvas/viewer-init) when it sends one, else the system's. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #131417; --surface: #1c1e22; --surface-2: #24272c; --border: #34373d; --text: #e7e7e3; --muted: #9b9b95;
+  --edge: #5b5f66; --flow: #7ea4ff; --accent: #7ea4ff; --on-accent: #0d1a33;
+  --broken: #ff6b6b; --suspect: #ffb648; --ok: #62d07c; --checked: #9db3be;
+  --broken-bg: #3a1f22; --suspect-bg: #3a2e18; --ok-bg: #1d3323; --checked-bg: #232c31;
+  --shadow: 0 1px 2px rgba(0,0,0,.4);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #131417; --surface: #1c1e22; --surface-2: #24272c; --border: #34373d; --text: #e7e7e3; --muted: #9b9b95;
+    --edge: #5b5f66; --flow: #7ea4ff; --accent: #7ea4ff; --on-accent: #0d1a33;
+    --broken: #ff6b6b; --suspect: #ffb648; --ok: #62d07c; --checked: #9db3be;
+    --broken-bg: #3a1f22; --suspect-bg: #3a2e18; --ok-bg: #1d3323; --checked-bg: #232c31;
+    --shadow: 0 1px 2px rgba(0,0,0,.4);
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; display: flex; flex-direction: column; overflow: hidden; }
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface); flex-wrap: wrap; }
+header h1 { font-size: 14px; font-weight: 650; margin: 0; letter-spacing: .01em; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.chip.broken { background: var(--broken-bg); color: var(--broken); }
+.chip.suspect { background: var(--suspect-bg); color: var(--suspect); }
+.chip.ok { background: var(--ok-bg); color: var(--ok); }
+.chip.live { color: var(--ok); }
+.chip.live::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 5px; vertical-align: 1px; }
+.chip.live.stale { color: var(--muted); }
+.spacer { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+.seg button, .btn { font: inherit; font-size: 12px; border: 0; background: var(--surface); color: var(--text); padding: 5px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.btn { border: 1px solid var(--border); border-radius: 7px; }
+.btn:hover, .seg button:hover:not([aria-pressed="true"]) { background: var(--surface-2); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+main { flex: 1; display: flex; min-height: 0; position: relative; }
+#stage { flex: 1; position: relative; min-width: 0; }
+svg#map { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+svg#map.panning { cursor: grabbing; }
+.node rect.box { fill: var(--surface); stroke: var(--border); stroke-width: 1.2; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.08)); }
+.node.external rect.box { stroke-dasharray: 5 4; fill: var(--surface-2); }
+.node.context { opacity: .7; }
+.node.path rect.box { stroke: color-mix(in srgb, var(--flow) 45%, var(--border)); }
+.node.st-broken rect.box { stroke: var(--broken); stroke-width: 2.6; fill: var(--broken-bg); }
+.node.st-suspect rect.box { stroke: var(--suspect); stroke-width: 2.6; fill: var(--suspect-bg); }
+.node.st-ok rect.box { stroke: var(--ok); stroke-width: 2.2; fill: var(--ok-bg); }
+.node.st-checked rect.box { stroke: var(--checked); stroke-width: 1.8; stroke-dasharray: 3 3; }
+.node.selected rect.box { stroke: var(--accent); stroke-width: 2.6; }
+.node text.title { font-size: 12.5px; font-weight: 600; fill: var(--text); }
+.node text.sub { font-size: 11px; fill: var(--muted); }
+.node { cursor: pointer; }
+.node.flash rect.box { animation: flash 1.6s ease-out 1; }
+@keyframes flash { 0% { stroke-width: 6; } 100% { } }
+.badge { font-size: 10px; font-weight: 700; }
+.diff-tag rect { fill: var(--accent); }
+.diff-tag text { fill: var(--on-accent); font-size: 9.5px; font-weight: 700; letter-spacing: .04em; }
+.chip.since { cursor: pointer; border: 0; font: inherit; font-size: 11.5px; color: var(--accent); }
+.chip.since:hover { background: var(--border); }
+.delta { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 12px; margin-bottom: 4px; }
+.delta .name { color: var(--muted); }
+.delta .kind { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.edge path.line { fill: none; stroke: var(--edge); stroke-width: 1.3; }
+.edge.flow path.line { stroke: var(--flow); stroke-width: 2; }
+.edge.guess path.line { stroke-dasharray: 6 5; }
+.edge.st-broken path.line { stroke: var(--broken); stroke-width: 2.8; }
+.edge.st-suspect path.line { stroke: var(--suspect); stroke-width: 2.6; }
+.edge.st-ok path.line { stroke: var(--ok); stroke-width: 2.2; }
+.edge path.hit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+.edge.selected path.line { stroke: var(--accent); stroke-width: 3; }
+.unmatched path { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 1.5 4; }
+.unmatched circle { fill: var(--surface); stroke: var(--muted); stroke-dasharray: 2 2; }
+.unmatched text { fill: var(--muted); font-size: 11px; font-weight: 700; }
+svg.hovering .node:not(.near), svg.hovering .edge:not(.near) { opacity: .2; }
+#panel { width: 360px; max-width: 46vw; border-left: 1px solid var(--border); background: var(--surface); overflow-y: auto; padding: 16px 18px 24px; }
+#panel[hidden] { display: none; }
+#panel h2 { font-size: 14px; margin: 0 0 2px; word-break: break-all; }
+#panel .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; word-break: break-all; }
+#panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 16px 0 6px; font-weight: 650; }
+#panel .close { position: absolute; right: 12px; top: 10px; }
+.finding { border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; background: var(--surface-2); }
+.finding .head { display: flex; gap: 8px; align-items: baseline; font-size: 11.5px; color: var(--muted); }
+.state { font-weight: 700; text-transform: uppercase; font-size: 10.5px; letter-spacing: .05em; }
+.state.broken { color: var(--broken); } .state.suspect { color: var(--suspect); } .state.ok { color: var(--ok); } .state.checked { color: var(--checked); }
+.fact { display: flex; gap: 8px; padding: 3px 0; }
+.dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; }
+.dot.error { background: var(--broken); } .dot.warn { background: var(--suspect); }
+dl.attrs { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 0; font-size: 12px; }
+dl.attrs dt { color: var(--muted); } dl.attrs dd { margin: 0; word-break: break-all; }
+ul.links { list-style: none; padding: 0; margin: 0; font-size: 12px; }
+ul.links li { padding: 2px 0; }
+ul.links button { font: inherit; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; text-align: left; word-break: break-all; }
+.empty { color: var(--muted); font-size: 12px; }
+#legend { position: absolute; left: 12px; bottom: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-size: 11.5px; box-shadow: var(--shadow); display: grid; grid-template-columns: auto auto; gap: 4px 14px; }
+#legend[hidden] { display: none; }
+#legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+#legend i { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--edge); }
+#legend i.flow { border-color: var(--flow); } #legend i.guess { border-top-style: dashed; } #legend i.dotted { border-top-style: dotted; border-color: var(--muted); }
+#legend b { display: inline-block; width: 14px; height: 10px; border-radius: 3px; border: 1.5px solid var(--border); }
+#legend b.ext { border-style: dashed; } #legend b.broken { border-color: var(--broken); background: var(--broken-bg); } #legend b.suspect { border-color: var(--suspect); background: var(--suspect-bg); } #legend b.ok { border-color: var(--ok); background: var(--ok-bg); }
+#empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
+#empty[hidden] { display: none; }
+@media (max-width: 720px) { #panel { position: absolute; right: 0; top: 0; bottom: 0; max-width: 92vw; box-shadow: var(--shadow); } }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Resource map</h1>
+  <div class="chips" id="chips"></div>
+  <span class="spacer"></span>
+  <div class="seg" role="group" aria-label="Which nodes">
+    <button type="button" id="show-paths" aria-pressed="true">Request paths</button>
+    <button type="button" id="show-all" aria-pressed="false">Whole graph</button>
+  </div>
+  <button type="button" class="btn" id="fit">Fit</button>
+  <button type="button" class="btn" id="legend-toggle" aria-pressed="true">Legend</button>
+</header>
+<main>
+  <div id="stage">
+    <svg id="map" role="img" aria-label="Resource graph"><g id="viewport"><g id="edges"></g><g id="nodes"></g></g></svg>
+    <div id="empty">Waiting for a map…</div>
+    <div id="legend">
+      <span><i class="flow"></i>request flow</span><span><b class="broken"></b>finding: broken</span>
+      <span><i></i>dependency</span><span><b class="suspect"></b>finding: suspect</span>
+      <span><i class="guess"></i>guessed link</span><span><b class="ok"></b>finding: ok</span>
+      <span><i class="dotted"></i>unmatched reference</span><span><b class="ext"></b>outside the scan scope</span>
+    </div>
+  </div>
+  <aside id="panel" hidden aria-live="polite"></aside>
+</main>
+<script type="application/json" id="map-data">/*__MAP_DATA__*/null</script>
+<script>
+(() => {
+  'use strict';
+  const SVG = 'http://www.w3.org/2000/svg';
+  const W = 210, H = 46, COL = 270, ROW = 62, PAD = 40, MAX_ROWS = 14;
+  const KIND_ORDER = ['external', 'traffic-manager', 'public-ip', 'gateway', 'firewall', 'load-balancer', 'cluster',
+    'workload', 'service', 'secret-store', 'storage', 'database', 'dns', 'identity', 'log-sink', 'network'];
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, attrs = {}, text) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = String(text);
+    return e;
+  };
+  const sv = (tag, attrs = {}, text) => {
+    const e = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (text !== undefined) e.textContent = String(text);
+    return e;
+  };
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const latest = (marks) => (marks && marks.length ? marks[marks.length - 1].state : null);
+
+  let doc = null, showAll = false, selected = null, pos = new Map();
+  let view = { x: 0, y: 0, k: 1 }, fitted = false;
+  const svg = $('map'), vp = $('viewport');
+
+  function setView(v) { view = v; vp.setAttribute('transform', `translate(${v.x},${v.y}) scale(${v.k})`); }
+
+  function layout(nodes, edges) {
+    const col = new Map(), byKey = new Map(nodes.map((n) => [n.key, n]));
+    for (const n of nodes) if (n.pathDepth !== undefined) col.set(n.key, n.pathDepth);
+    const nbrs = new Map(nodes.map((n) => [n.key, []]));
+    for (const e of edges) { nbrs.get(e.from)?.push(e.to); nbrs.get(e.to)?.push(e.from); }
+    for (let pass = 0; pass < 4; pass++) {
+      for (const n of nodes) {
+        if (col.has(n.key)) continue;
+        const c = nbrs.get(n.key).filter((k) => col.has(k)).map((k) => col.get(k));
+        if (c.length) col.set(n.key, Math.min(...c));
+      }
+    }
+    let next = col.size ? Math.max(...col.values()) + 1 : 0;
+    const rest = nodes.filter((n) => !col.has(n.key))
+      .sort((a, b) => (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || cmp(a.key, b.key));
+    rest.forEach((n, i) => col.set(n.key, next + Math.floor(i / MAX_ROWS)));
+    const columns = new Map();
+    for (const n of nodes) { const c = col.get(n.key); if (!columns.has(c)) columns.set(c, []); columns.get(c).push(n); }
+    const out = new Map();
+    for (const [c, list] of columns) {
+      list.sort((a, b) => ((a.pathDepth === undefined) - (b.pathDepth === undefined))
+        || (KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind)) || cmp(a.key, b.key));
+      let y = PAD, gapDone = false;
+      list.forEach((n) => {
+        if (!gapDone && n.pathDepth === undefined && y > PAD) { y += 18; gapDone = true; }
+        out.set(n.key, { x: PAD + c * COL, y, col: c, node: n });
+        y += ROW;
+      });
+    }
+    return out;
+  }
+
+  function curve(a, b) {
+    let x1, y1 = a.y + H / 2, x2, y2 = b.y + H / 2;
+    if (b.col > a.col) { x1 = a.x + W; x2 = b.x; }
+    else if (b.col < a.col) { x1 = a.x; x2 = b.x + W; }
+    else { x1 = a.x + W; x2 = b.x + W; const bulge = 50 + Math.abs(y2 - y1) * 0.15; return `M${x1},${y1} C${x1 + bulge},${y1} ${x2 + bulge},${y2} ${x2},${y2}`; }
+    const dx = Math.max(50, Math.abs(x2 - x1) / 2) * Math.sign(x2 - x1 || 1);
+    return `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}`;
+  }
+
+  function draw() {
+    if (!doc) return;
+    $('empty').hidden = true;
+    const nodes = doc.nodes.filter((n) => showAll || n.inView);
+    const keys = new Set(nodes.map((n) => n.key));
+    // Flow edges are drawn the way requests travel: a gateway is exposed via its IP, but traffic reaches the IP first.
+    const edges = doc.edges.filter((e) => keys.has(e.from) && keys.has(e.to))
+      .map((e) => (e.flow === 'reverse' ? { ...e, a: e.to, b: e.from } : { ...e, a: e.from, b: e.to }));
+    pos = layout(nodes, edges.map((e) => ({ from: e.a, to: e.b })));
+    const ge = $('edges'), gn = $('nodes');
+    ge.replaceChildren(); gn.replaceChildren();
+    const defs = sv('defs');
+    for (const [id, color] of [['arrow', 'var(--edge)'], ['arrow-flow', 'var(--flow)'], ['arrow-broken', 'var(--broken)'], ['arrow-suspect', 'var(--suspect)'], ['arrow-ok', 'var(--ok)']]) {
+      const m = sv('marker', { id, viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' });
+      m.append(sv('path', { d: 'M0,0 L10,5 L0,10 z', fill: color }));
+      defs.append(m);
+    }
+    ge.append(defs);
+
+    edges.forEach((e) => {
+      const a = pos.get(e.a), b = pos.get(e.b);
+      const st = latest(e.marks);
+      const g = sv('g', { class: `edge${e.flow ? ' flow' : ''}${e.confidence !== 'high' ? ' guess' : ''}${st ? ` st-${st}` : ''}`, 'data-a': e.a, 'data-b': e.b });
+      const d = curve(a, b);
+      const marker = st && st !== 'checked' ? `arrow-${st}` : e.flow ? 'arrow-flow' : 'arrow';
+      g.append(sv('path', { class: 'line', d, 'marker-end': `url(#${marker})` }));
+      const hit = sv('path', { class: 'hit', d });
+      hit.append(sv('title', {}, `${e.from} -${e.type}-> ${e.to} (${e.evidence}, ${e.confidence})`));
+      g.append(hit);
+      g.addEventListener('click', (ev) => { ev.stopPropagation(); select({ edge: e }); });
+      g.addEventListener('mouseenter', () => hover([e.a, e.b], g));
+      g.addEventListener('mouseleave', () => hover(null));
+      ge.append(g);
+    });
+
+    const um = new Map();
+    for (const u of doc.unmatched) if (keys.has(u.from)) um.set(u.from, [...(um.get(u.from) ?? []), u]);
+    for (const [key, list] of um) {
+      const p = pos.get(key);
+      list.forEach((u, i) => {
+        const cy = p.y + H / 2 + (i - (list.length - 1) / 2) * 22, cx = p.x + W + 60;
+        const g = sv('g', { class: 'unmatched' });
+        g.append(sv('path', { d: `M${p.x + W},${p.y + H / 2} C${p.x + W + 30},${p.y + H / 2} ${cx - 30},${cy} ${cx - 9},${cy}` }));
+        g.append(sv('circle', { cx, cy, r: 9 }));
+        g.append(sv('text', { x: cx, y: cy + 4, 'text-anchor': 'middle' }, '?'));
+        g.append(sv('title', {}, `${u.edge} ${u.value} — unmatched ${u.by}, a candidate for a declared external`));
+        ge.append(g);
+      });
+    }
+
+    for (const [key, p] of pos) {
+      const n = p.node;
+      const st = latest(n.marks);
+      const cls = ['node', n.external ? 'external' : '', n.pathDepth !== undefined ? 'path' : '', showAll && !n.inView ? 'context' : '', st ? `st-${st}` : '', selected?.node === key ? 'selected' : ''].filter(Boolean).join(' ');
+      const g = sv('g', { class: cls, transform: `translate(${p.x},${p.y})`, tabindex: '0', role: 'button', 'data-key': key });
+      g.append(sv('rect', { class: 'box', width: W, height: H, rx: 8 }));
+      g.append(sv('text', { class: 'title', x: 12, y: 19 }, clip(n.key, 27)));
+      g.append(sv('text', { class: 'sub', x: 12, y: 35 }, clip(`${n.kind}${n.external ? ' · outside scope' : ''}${n.reach === 'internal' ? ' · in-cluster' : ''}`, 32)));
+      const errors = n.facts.filter((f) => f.level === 'error').length, warns = n.facts.length - errors;
+      if (n.facts.length) {
+        // Fixed tones, not the theme's: white digits must stay readable on both backgrounds.
+        g.append(sv('circle', { cx: W - 12, cy: 12, r: 7, fill: errors ? '#c62828' : '#9a5b00' }));
+        g.append(sv('text', { class: 'badge', x: W - 12, y: 15.5, 'text-anchor': 'middle', fill: '#fff' }, errors || warns));
+      }
+      if (n.entry) g.append(sv('path', { d: `M-9,${H / 2 - 6} L-2,${H / 2} L-9,${H / 2 + 6} z`, fill: 'var(--flow)' }));
+      if (n.diff) {
+        const label = n.diff.status === 'added' ? 'NEW' : 'CHANGED';
+        const w = label.length * 6.4 + 10;
+        const tag = sv('g', { class: 'diff-tag', transform: `translate(${W - w - 22},-8)` });
+        tag.append(sv('rect', { width: w, height: 14, rx: 7 }), sv('text', { x: w / 2, y: 10.2, 'text-anchor': 'middle' }, label));
+        g.append(tag);
+      }
+      if (n.changes) g.append(sv('text', { class: 'sub', x: W - 12, y: 38, 'text-anchor': 'end' }, `⟳${n.changes}`));
+      const title = [n.key, `${n.kind} · ${n.providerType}`, ...n.facts.map((f) => `${f.level}: ${f.text}`), ...(n.marks.length ? [`finding: ${latest(n.marks)}`] : [])];
+      g.append(sv('title', {}, title.join('\n')));
+      g.addEventListener('click', (ev) => { ev.stopPropagation(); select({ node: key }); });
+      g.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); select({ node: key }); } });
+      g.addEventListener('mouseenter', () => hover([key, ...edges.filter((e) => e.a === key || e.b === key).flatMap((e) => [e.a, e.b])], null, key));
+      g.addEventListener('mouseleave', () => hover(null));
+      gn.append(g);
+    }
+    if (!fitted) { fit(); fitted = true; }
+  }
+
+  function hover(keys, edgeEl, nodeKey) {
+    if (!keys) { svg.classList.remove('hovering'); svg.querySelectorAll('.near').forEach((e) => e.classList.remove('near')); return; }
+    const set = new Set(keys);
+    svg.classList.add('hovering');
+    svg.querySelectorAll('.node').forEach((g) => g.classList.toggle('near', set.has(g.dataset.key)));
+    svg.querySelectorAll('.edge').forEach((g) => g.classList.toggle('near', edgeEl ? g === edgeEl : (g.dataset.a === nodeKey || g.dataset.b === nodeKey)));
+  }
+
+  // Until the person pans or zooms, the map keeps fitting the window.
+  let userMoved = false;
+  function fit(retries = 10) {
+    if (!pos.size) return;
+    const r = svg.getBoundingClientRect();
+    // Laid out before the page has its size: try again on the next frame.
+    if ((r.width < 50 || r.height < 50) && retries > 0) { requestAnimationFrame(() => fit(retries - 1)); return; }
+    const xs = [...pos.values()].map((p) => p.x), ys = [...pos.values()].map((p) => p.y);
+    const minX = Math.min(...xs) - PAD, minY = Math.min(...ys) - PAD, maxX = Math.max(...xs) + W + PAD + 70, maxY = Math.max(...ys) + H + PAD;
+    const k = Math.min(1.4, Math.max(0.15, Math.min(r.width / (maxX - minX), r.height / (maxY - minY))));
+    setView({ k, x: (r.width - (maxX - minX) * k) / 2 - minX * k, y: Math.max(8, (r.height - (maxY - minY) * k) / 2) - minY * k });
+  }
+
+  function select(what) {
+    selected = what ? (what.node ? { node: what.node } : what.removed ? { removed: true } : { edge: what.edge }) : null;
+    svg.querySelectorAll('.node.selected, .edge.selected').forEach((e) => e.classList.remove('selected'));
+    if (selected?.node) svg.querySelector(`.node[data-key="${CSS.escape(selected.node)}"]`)?.classList.add('selected');
+    renderPanel();
+  }
+
+  function findings(marks) {
+    const box = el('div');
+    if (!marks.length) { box.append(el('div', { class: 'empty' }, 'No findings yet.')); return box; }
+    for (const m of [...marks].reverse()) {
+      const f = el('div', { class: 'finding' });
+      const head = el('div', { class: 'head' });
+      head.append(el('span', { class: `state ${m.state}` }, m.state));
+      if (m.step) head.append(el('span', {}, m.step));
+      head.append(el('span', {}, m.at));
+      f.append(head);
+      if (m.reason) f.append(el('div', {}, m.reason));
+      box.append(f);
+    }
+    return box;
+  }
+
+  const sideText = (v) => (v.hidden ? '(hidden)' : v.values.length ? v.values.join(', ') : '(none)');
+  function sinceSection(n) {
+    if (!doc.since) return [];
+    const out = [el('h3', {}, `Since the scan of ${doc.since.scannedAt ?? 'an earlier time'}`)];
+    if (!n.diff) { out.push(el('div', { class: 'empty' }, 'Unchanged.')); return out; }
+    if (n.diff.status === 'added') { out.push(el('div', {}, 'New: not in the earlier scan.')); return out; }
+    for (const kind of ['configuration', 'health']) {
+      const fields = n.diff.fields.filter((f) => f.kind === kind);
+      if (!fields.length) continue;
+      out.push(el('div', { class: 'delta' }, ''));
+      out[out.length - 1].append(el('span', { class: 'kind' }, kind === 'health' ? 'health and counts' : 'configuration'), el('span'));
+      for (const f of fields) {
+        const row = el('div', { class: 'delta' });
+        row.append(el('span', { class: 'name' }, f.name), el('span', {}, f.changed ? 'changed' : `${sideText(f.before)} → ${sideText(f.after)}`));
+        out.push(row);
+      }
+    }
+    return out;
+  }
+
+  function renderPanel() {
+    const panel = $('panel');
+    if (!selected || !doc) { panel.hidden = true; return; }
+    panel.hidden = false;
+    panel.replaceChildren();
+    const close = el('button', { class: 'btn close', type: 'button', 'aria-label': 'Close' }, '✕');
+    close.addEventListener('click', () => select(null));
+    panel.append(close);
+    if (selected.removed) {
+      const s = doc.since;
+      panel.append(el('h2', {}, 'Since the earlier scan'), el('div', { class: 'sub' }, `scan of ${s.scannedAt ?? 'an earlier time'}`));
+      const c = s.counts;
+      const dl = el('dl', { class: 'attrs' });
+      for (const [k, v] of [['nodes added', c.added], ['nodes removed', c.removed], ['configuration changed', c.configuration], ['health or counts changed', c.health], ['edges added', c.edgesAdded], ['edges removed', c.edgesRemoved]]) dl.append(el('dt', {}, k), el('dd', {}, v));
+      panel.append(dl, el('h3', {}, `Removed nodes (${s.removedNodes.length})`));
+      if (!s.removedNodes.length) panel.append(el('div', { class: 'empty' }, 'None.'));
+      for (const n of s.removedNodes) panel.append(el('div', { class: 'fact' }, `${n.key} · ${n.kind} · ${n.providerType}`));
+      panel.append(el('h3', {}, `Removed edges (${s.removedEdges.length})`));
+      if (!s.removedEdges.length) panel.append(el('div', { class: 'empty' }, 'None.'));
+      for (const e of s.removedEdges) panel.append(el('div', { class: 'fact' }, `${e.from} -${e.type}-> ${e.to}`));
+      return;
+    }
+    if (selected.edge) {
+      const e = doc.edges.find((x) => x.from === selected.edge.from && x.to === selected.edge.to && x.type === selected.edge.type) ?? selected.edge;
+      panel.append(el('h2', {}, `${e.type}`), el('div', { class: 'sub' }, `${e.from} → ${e.to}`));
+      const dl = el('dl', { class: 'attrs' });
+      for (const [k, v] of [['evidence', e.evidence], ['confidence', e.confidence], ['request flow', e.flow ? (e.flow === 'reverse' ? 'yes, against the arrow' : 'yes') : 'no'],
+        ...(doc.since ? [['since the earlier scan', e.diff === 'added' ? 'new' : 'unchanged']] : [])]) dl.append(el('dt', {}, k), el('dd', {}, v));
+      panel.append(el('h3', {}, 'Agent findings'), findings(e.marks), el('h3', {}, 'Link'), dl);
+      return;
+    }
+    const n = doc.nodes.find((x) => x.key === selected.node);
+    if (!n) { panel.hidden = true; return; }
+    const tags = [n.entry && 'entry point', n.external && 'outside the scan scope', n.reach === 'internal' && 'reachable only in-cluster', !n.inView && 'not in the planner\'s view'].filter(Boolean);
+    panel.append(el('h2', {}, n.key), el('div', { class: 'sub' }, [n.kind, n.providerType, ...tags].join(' · ')));
+    panel.append(el('h3', {}, 'Agent findings'), findings(n.marks));
+    panel.append(...sinceSection(n));
+    panel.append(el('h3', {}, 'Seen by the scan'));
+    if (!n.facts.length) panel.append(el('div', { class: 'empty' }, 'Nothing unhealthy in what the scan reads.'));
+    for (const f of n.facts) { const r = el('div', { class: 'fact' }); r.append(el('span', { class: `dot ${f.level}` }), el('span', {}, f.text)); panel.append(r); }
+    if (n.changes) panel.append(el('div', { class: 'fact' }, `${n.changes} recent change(s): see \`cloud-mapper changes\``));
+    if (n.attrs.length) {
+      const dl = el('dl', { class: 'attrs' });
+      for (const a of n.attrs) dl.append(el('dt', {}, a.name), el('dd', {}, a.values.join(', ')));
+      panel.append(el('h3', {}, 'Properties'), dl);
+    }
+    if (n.notes.length) { panel.append(el('h3', {}, 'Notes')); for (const t of n.notes) panel.append(el('div', { class: 'fact' }, t)); }
+    const out = doc.edges.filter((e) => e.from === n.key), inn = doc.edges.filter((e) => e.to === n.key);
+    for (const [title, list, other] of [['Links out', out, 'to'], ['Links in', inn, 'from']]) {
+      if (!list.length) continue;
+      const ul = el('ul', { class: 'links' });
+      for (const e of list) {
+        const li = el('li');
+        li.append(document.createTextNode(`${e.type} `));
+        const b = el('button', { type: 'button' }, e[other]);
+        b.addEventListener('click', () => { if (!showAll && !doc.nodes.find((x) => x.key === e[other])?.inView) setShowAll(true); select({ node: e[other] }); });
+        li.append(b);
+        ul.append(li);
+      }
+      panel.append(el('h3', {}, title), ul);
+    }
+  }
+
+  function chips() {
+    const c = $('chips');
+    c.replaceChildren();
+    const count = (state) => [...doc.nodes, ...doc.edges].filter((x) => latest(x.marks) === state).length;
+    c.append(el('span', { class: 'chip' }, `${doc.counts.inView} of ${doc.counts.nodes} nodes on request paths`));
+    for (const s of ['broken', 'suspect', 'ok']) { const n = count(s); if (n) c.append(el('span', { class: `chip ${s}` }, `${n} ${s}`)); }
+    const facts = doc.nodes.filter((n) => n.facts.some((f) => f.level === 'error')).length;
+    if (facts) c.append(el('span', { class: 'chip' }, `${facts} node(s) unhealthy by the scan`));
+    if (doc.since) {
+      const s = doc.since.counts;
+      const b = el('button', { class: 'chip since', type: 'button' },
+        `since earlier scan: ${s.configuration} config changed · ${s.added} new · ${s.removed} removed`);
+      b.addEventListener('click', () => select({ removed: true }));
+      c.append(b);
+    }
+    if (live) c.append(liveChip);
+  }
+
+  let live = false;
+  const liveChip = el('span', { class: 'chip live' }, 'live');
+
+  function show(next) {
+    if (!next || next.format !== 'cloud-mapper-render/1') return;
+    const before = new Map((doc?.nodes ?? []).map((n) => [n.key, n.marks.length]));
+    doc = next;
+    $('title').textContent = `Resource map · ${doc.environment}`;
+    document.title = `${doc.environment} · resource map`;
+    chips();
+    draw();
+    renderPanel();
+    if (before.size) for (const n of doc.nodes) if ((before.get(n.key) ?? 0) < n.marks.length) svg.querySelector(`.node[data-key="${CSS.escape(n.key)}"]`)?.classList.add('flash');
+  }
+
+  function setShowAll(v) { showAll = v; $('show-all').setAttribute('aria-pressed', String(v)); $('show-paths').setAttribute('aria-pressed', String(!v)); fitted = false; draw(); }
+  $('show-all').addEventListener('click', () => setShowAll(true));
+  $('show-paths').addEventListener('click', () => setShowAll(false));
+  $('fit').addEventListener('click', () => { userMoved = false; fit(); });
+  $('legend-toggle').addEventListener('click', (e) => { const l = $('legend'); l.hidden = !l.hidden; e.currentTarget.setAttribute('aria-pressed', String(!l.hidden)); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') select(null); });
+
+  let drag = null;
+  svg.addEventListener('pointerdown', (e) => { if (e.target.closest('.node, .edge')) return; drag = { x: e.clientX, y: e.clientY, v: { ...view } }; svg.classList.add('panning'); svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', (e) => { if (drag) { userMoved = true; setView({ ...drag.v, x: drag.v.x + e.clientX - drag.x, y: drag.v.y + e.clientY - drag.y }); } });
+  svg.addEventListener('pointerup', (e) => { if (drag && Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 4) select(null); drag = null; svg.classList.remove('panning'); });
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    userMoved = true;
+    const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.min(3, Math.max(0.12, view.k * Math.exp(-e.deltaY * 0.0015)));
+    setView({ k, x: mx - (mx - view.x) * (k / view.k), y: my - (my - view.y) * (k / view.k) });
+  }, { passive: false });
+  window.addEventListener('resize', () => { if (!userMoved) fit(); });
+
+  let itemRun = null;
+  window.addEventListener('message', (e) => {
+    if (window.parent !== window && e.source !== window.parent) return;
+    const m = e.data;
+    if (!m || typeof m !== 'object') return;
+    if (m.type === 'cloud-mapper/render') show(m.doc);
+    // canvas-stack viewer plugins (canvas-relay docs/viewer-plugins.md): init, ready, then the item as text.
+    if (m.type === 'canvas/viewer-init' && m.version === 1) {
+      if (m.theme === 'light' || m.theme === 'dark') document.documentElement.dataset.theme = m.theme;
+      window.parent.postMessage({ type: 'canvas/viewer-ready', version: 1 }, '*');
+    }
+    // Phase 2: a newer map from the same run redraws in place (pan, zoom, selection kept, new marks
+    // flash); a map from another run starts fresh. A bad update leaves the drawn map as it is.
+    if (m.type === 'canvas/artifact' && m.version === 1) {
+      let next = m.payload;
+      if (typeof next === 'string') { try { next = JSON.parse(next); } catch { next = null; } }
+      if (next && next.format === 'cloud-mapper-render/1') {
+        const run = m.meta && typeof m.meta.runId === 'string' ? m.meta.runId : null;
+        if (doc && run !== itemRun) { doc = null; selected = null; fitted = false; userMoved = false; }
+        itemRun = run;
+        show(next);
+      } else if (!doc) $('empty').textContent = 'This item is not a cloud-mapper render document (render --format json).';
+    }
+  });
+
+  window.CloudMap = Object.freeze({ show, setLive(on) { live = Boolean(on); liveChip.classList.toggle('stale', false); if (doc) chips(); }, setStale(stale) { liveChip.classList.toggle('stale', stale); liveChip.textContent = stale ? 'reconnecting' : 'live'; } });
+  try { const embedded = JSON.parse($('map-data').textContent); if (embedded) show(embedded); } catch { /* no embedded map */ }
+})();
+</script>
+</body>
+</html>

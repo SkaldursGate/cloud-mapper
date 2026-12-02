@@ -1,0 +1,16 @@
+{
+  "name": "@ops-tools/json-shape",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Summarizes a large JSON document as its structure, counts, value ranges and a few examples.",
+  "type": "module",
+  "bin": {
+    "json-shape": "bin/json-shape.js"
+  },
+  "exports": {
+    ".": "./src/shape.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

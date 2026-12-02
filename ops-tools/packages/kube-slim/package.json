@@ -1,0 +1,16 @@
+{
+  "name": "@ops-tools/kube-slim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Strips defaults and bookkeeping from kubectl JSON and prints compact YAML, so an agent reads what was actually configured.",
+  "type": "module",
+  "bin": {
+    "kube-slim": "bin/kube-slim.js"
+  },
+  "exports": {
+    ".": "./src/slim.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}

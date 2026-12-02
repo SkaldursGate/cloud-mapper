@@ -1,0 +1,16 @@
+{
+  "name": "@ops-tools/evidence-pack",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Bundles files into a tar.gz with a manifest of hashes, and verifies such a bundle.",
+  "type": "module",
+  "bin": {
+    "evidence-pack": "bin/evidence-pack.js"
+  },
+  "exports": {
+    ".": "./src/pack.js"
+  },
+  "dependencies": {
+    "@ops-tools/core": "0.1.0"
+  }
+}
