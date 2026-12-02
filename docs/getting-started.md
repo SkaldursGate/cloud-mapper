@@ -8,7 +8,7 @@ from the repository root.
 You need Node.js 22 or later and git.
 
 ```sh
-git clone https://github.com/HannesGutGenug/cloud-mapper.git
+git clone https://github.com/skaldursgate/cloud-mapper.git
 cd cloud-mapper
 npm run setup
 ```
